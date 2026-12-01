@@ -149,7 +149,8 @@ def read_abaqus_dat(path: Path) -> dict:
 def F_from_u(u: dict) -> np.ndarray:
     """Homogeneous F from nodal displacements: x = F X, least squares over 8 nodes."""
     X = XYZ
-    x = X + np.array([u[n + 1] for n in range(8)])
+    # Abaqus's *NODE PRINT leaves out nodes whose printed values are all zero
+    x = X + np.array([u.get(n + 1, np.zeros(3)) for n in range(8)])
     A = np.hstack([X, np.ones((8, 1))])
     coef, *_ = np.linalg.lstsq(A, x, rcond=None)
     return coef[:3].T
@@ -183,9 +184,14 @@ def main() -> None:
         for material in ("umat", "builtin"):
             job = RUN / f"{case}_{material}.inp"
             job.write_text(deck(case, material))
-            if material == "builtin":  # Abaqus spells the geometric-nonlinearity flag NLGEOM=YES
+            if material == "builtin":
+                # Abaqus spells the geometric-nonlinearity flag NLGEOM=YES, and it rejects
+                # K0/mu0 = 100 (nu0 > 0.495) on a non-hybrid element, so its copy uses C3D8H.
+                # Every case is a homogeneous deformation of a compressible material, so the
+                # hybrid element gives the same stress as C3D8 (ccx has no C3D8H).
                 (RUN / "abaqus" / f"{case}_builtin.inp").write_text(
-                    deck(case, material).replace("*STEP, NLGEOM,", "*STEP, NLGEOM=YES,"))
+                    deck(case, material).replace("*STEP, NLGEOM,", "*STEP, NLGEOM=YES,")
+                    .replace("*ELEMENT, TYPE=C3D8,", "*ELEMENT, TYPE=C3D8H,"))
             r = run_ccx(exe, job)
             F = F_from_u(r["u"])
             exact = voigt(cauchy(F, C10, D1))
