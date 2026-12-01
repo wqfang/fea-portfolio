@@ -1,11 +1,14 @@
 """Reference implementation of finite-strain Neo-Hookean viscoelasticity (Prony series).
 
-Continuum model (Simo 1987; the Abaqus finite-strain viscoelasticity formulation with
-deviatoric relaxation only):
-    tau(t) = tau_vol(J) + F S0 F^T - F (sum_i h_i) F^T
+Continuum model: the Abaqus finite-strain viscoelasticity formulation, relaxation in
+shear only:
+    tau(t) = tau_vol(J) + tau0_D - dev[Fbar (sum_i h_i) Fbar^T]
     h_i(t) = int_0^t (g_i / tau_i) exp(-(t - s) / tau_i) S0(s) ds
-    S0     = 2 C10 [J^(-2/3) I - I1bar / 3 C^(-1)]   (instantaneous isochoric PK2 stress)
-with tau_vol = (2/D1) J (J - 1) I. C10 is the instantaneous constant; the long-term
+    S0     = Fbar^-1 tau0_D Fbar^-T = 2 C10 [I - I1bar / 3 Cbar^(-1)]
+with Fbar = J^(-1/3) F, tau0_D = 2 C10 dev(Bbar) and tau_vol = (2/D1) J (J - 1) I.
+history_exact() can also evaluate the textbook Simo (1987) form, F h F^T with
+h built from the PK2 stress J^(-2/3) S0 and no dev[] (dev=False, isochoric=False),
+and the two mixed variants; tests/abaqus_formulation_check.py uses them. C10 is the instantaneous constant; the long-term
 response is Neo-Hookean with C10 (1 - sum g_i) and the same D1.
 
 Three independent ways to evaluate it:
@@ -25,10 +28,14 @@ VOIGT = [(0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2)]
 
 
 def s0_iso(F: np.ndarray, C10: float) -> np.ndarray:
-    C = F.T @ F
+    """Instantaneous deviatoric Kirchhoff stress pulled back with Fbar = J^(-1/3) F."""
     J = np.linalg.det(F)
-    I1b = J ** (-2.0 / 3.0) * np.trace(C)
-    return 2.0 * C10 * (J ** (-2.0 / 3.0) * I3 - I1b / 3.0 * np.linalg.inv(C))
+    Cb = J ** (-2.0 / 3.0) * F.T @ F
+    return 2.0 * C10 * (I3 - np.trace(Cb) / 3.0 * np.linalg.inv(Cb))
+
+
+def dev(T: np.ndarray) -> np.ndarray:
+    return T - np.trace(T) / 3.0 * I3
 
 
 def tau_vol(F: np.ndarray, D1: float) -> np.ndarray:
@@ -52,15 +59,17 @@ def step(F: np.ndarray, dt: float, h: np.ndarray, S0n: np.ndarray, C10: float, D
     """One increment of the UMAT algorithm (Abaqus frame).
 
     h: (N, 3, 3) internal stresses at the start of the increment; S0n: S0 at the start.
-    Returns Kirchhoff tau, new h, new S0, and the pieces for the tangent (A, T = F H F^T).
+    Returns Kirchhoff tau, new h, new S0, and the pieces for the tangent
+    (A, T = Fbar H Fbar^T).
     """
     S0 = s0_iso(F, C10)
     coef = coefficients(dt, prony)
     H = sum(e * hi + b * S0n for (e, a, b), hi in zip(coef, h))
     h_new = np.array([e * hi + b * S0n + a * S0 for (e, a, b), hi in zip(coef, h)])
     A = sum(a for _, a, _ in coef)
-    T = F @ H @ F.T
-    tau = tau_vol(F, D1) + (1.0 - A) * F @ S0 @ F.T - T
+    Fb = np.linalg.det(F) ** (-1.0 / 3.0) * F
+    T = Fb @ H @ Fb.T
+    tau = tau_vol(F, D1) + (1.0 - A) * Fb @ S0 @ Fb.T - dev(T)
     return tau, h_new, S0, A, T
 
 
@@ -79,7 +88,9 @@ def ddsdde(F: np.ndarray, A: float, T: np.ndarray, C10: float, D1: float,
             iso = (0.5 * (d[i, k] * Bb[j, l] + Bb[i, k] * d[j, l] + d[i, l] * Bb[j, k] + Bb[i, l] * d[j, k])
                    - 2.0 / 3.0 * (Bb[i, j] * d[k, l] + d[i, j] * Bb[k, l])
                    + 2.0 / 9.0 * I1b * d[i, j] * d[k, l])
-            geo = 0.5 * (d[i, k] * T[j, l] + T[i, k] * d[j, l] + d[i, l] * T[j, k] + T[i, l] * d[j, k])
+            geo = (0.5 * (d[i, k] * T[j, l] + T[i, k] * d[j, l] + d[i, l] * T[j, k] + T[i, l] * d[j, k])
+                   - 2.0 / 3.0 * (T[i, j] * d[k, l] + d[i, j] * T[k, l])
+                   + 2.0 / 9.0 * np.trace(T) * d[i, j] * d[k, l])
             D[m, n] = ((1.0 - A) * 2.0 * C10 * iso + 2.0 / D1 * J * (2.0 * J - 1.0) * d[i, j] * d[k, l]
                        - geo) / J
     return D
@@ -98,18 +109,27 @@ def march(Fs: list[np.ndarray], dts: list[float], C10: float, D1: float,
 
 
 def history_exact(Ffun, t: float, C10: float, D1: float, prony: list[tuple[float, float]],
-                  breaks: list[float] = ()) -> np.ndarray:
+                  breaks: list[float] = (), dev_proj: bool = True, isochoric: bool = True) -> np.ndarray:
     """Cauchy stress at time t for a prescribed history F(s), from the hereditary
-    integral by adaptive quadrature (independent of the incremental algorithm)."""
+    integral by adaptive quadrature (independent of the incremental algorithm).
+
+    dev_proj, isochoric: True, True is the Abaqus form used by the UMAT; False, False is
+    the textbook Simo form tau0_D - F [int k(t-s) J(s)^(-2/3) S0(s) ds] F^T.
+    """
     F = Ffun(t)
+    J = np.linalg.det(F)
     H = np.zeros((3, 3))
     pts = [b for b in breaks if 0.0 < b < t]
+    w = (lambda s: 1.0) if isochoric else (lambda s: np.linalg.det(Ffun(s)) ** (-2.0 / 3.0))
     for g, tr in prony:
-        val, _ = quad_vec(lambda s: (g / tr) * np.exp(-(t - s) / tr) * s0_iso(Ffun(s), C10),
+        val, _ = quad_vec(lambda s: (g / tr) * np.exp(-(t - s) / tr) * w(s) * s0_iso(Ffun(s), C10),
                           0.0, t, points=pts or None, epsabs=1e-13, epsrel=1e-12, limit=400)
         H += val
-    tau = tau_vol(F, D1) + F @ (s0_iso(F, C10) - H) @ F.T
-    return tau / np.linalg.det(F)
+    G = J ** (-1.0 / 3.0) * F if isochoric else F
+    T = G @ H @ G.T
+    Fb = J ** (-1.0 / 3.0) * F
+    tau = tau_vol(F, D1) + Fb @ s0_iso(F, C10) @ Fb.T - (dev(T) if dev_proj else T)
+    return tau / J
 
 
 def long_term_cauchy(F: np.ndarray, C10: float, D1: float, prony: list[tuple[float, float]]) -> np.ndarray:

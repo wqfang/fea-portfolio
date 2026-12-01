@@ -14,26 +14,33 @@ C     STATEV: h_1 ... h_N (6 each), then S0 at the start of the
 C     increment (6); NSTATV >= 6 (NPRONY + 1). Symmetric tensors stored
 C     11, 22, 33, 12, 13, 23 (tensor, not engineering, components).
 C
-C     Formulation (Simo 1987; Abaqus Theory Manual, finite-strain
-C     viscoelasticity). With S0 = 2 C10 [J**(-2/3) I - I1bar/3 C**(-1)],
-C     the instantaneous isochoric second Piola-Kirchhoff stress
-C     (F S0 F^T = dev of the instantaneous Kirchhoff stress),
-C       tau = tau_vol + F S0 F^T - F (sum_i h_i) F^T
+C     Formulation: the Abaqus finite-strain viscoelasticity model
+C     (Abaqus Theory Manual), with relaxation in shear only:
+C       tau = tau_vol + tau0_D - dev[ Fbar (sum_i h_i) Fbar^T ]
 C       h_i(t) = int_0^t (g_i/tau_i) exp(-(t-s)/tau_i) S0(s) ds
-C     h_i lives in the reference configuration, so it is unaffected by
-C     rigid rotation. Over an increment S0 is taken as linear in time,
-C     for which the update is exact (x = DTIME/tau_i, r = (1-e^-x)/x):
+C     where Fbar = J**(-1/3) F and
+C       S0 = Fbar^-1 tau0_D Fbar^-T = 2 C10 [I - I1bar/3 Cbar**(-1)]
+C     is the instantaneous deviatoric Kirchhoff stress pulled back with
+C     Fbar (a function of Cbar only). h_i lives in the reference
+C     configuration, so it is unaffected by rigid rotation. Pushing it
+C     forward with Fbar (not F) and taking dev[] are what Abaqus does;
+C     the textbook Simo (1987) form, F h F^T without dev[], has the
+C     same instantaneous and long-term limits but differs while the
+C     stress or the volume changes (see README).
+C     Over an increment S0 is taken as linear in time, for which the
+C     update is exact (x = DTIME/tau_i, r = (1-e^-x)/x):
 C       h_i(n+1) = e^-x h_i(n) + g_i (r - e^-x) S0(n)
 C                + g_i (1 - r) S0(n+1)
-C     so tau = tau_vol + (1 - A) F S0 F^T - F H F^T, A = sum g_i (1-r),
-C     with H = sum_i [e^-x h_i(n) + g_i (r - e^-x) S0(n)] fixed during
-C     the increment.
+C     so tau = tau_vol + (1 - A) tau0_D - dev(T), A = sum g_i (1-r),
+C     T = Fbar H Fbar^T, H = sum_i [e^-x h_i(n) + g_i (r - e^-x) S0(n)]
+C     fixed during the increment.
 C
-C     Tangent: (1/J) x Jaumann tangent of tau. The F H F^T term is a
-C     push-forward of a fixed tensor (zero Lie derivative), so its
-C     Jaumann tangent is the geometric term
-C       1/2 (d_ik T_jl + T_ik d_jl + d_il T_jk + T_il d_jk),  T = F H F^T
-C     and DDSDDE = [(1 - A) C_iso + C_vol - that term] / J.
+C     Tangent: (1/J) x Jaumann tangent of tau. T is the push-forward of
+C     a fixed tensor by Fbar, so the Jaumann tangent of dev(T) is
+C       1/2 (d_ik T_jl + T_ik d_jl + d_il T_jk + T_il d_jk)
+C       - 2/3 (T_ij d_kl + d_ij T_kl) + 2/9 tr(T) d_ij d_kl
+C     (the deviatoric Neo-Hookean tangent with T in place of 2 C10
+C     Bbar), and DDSDDE = [(1 - A) C_iso + C_vol - that term] / J.
 C
 C     Output frame
 C       Abaqus (default): global frame, G = F.
@@ -95,7 +102,8 @@ C     J = det F
       END IF
       SCALE = DET**(-2.D0/3.D0)
 C
-C     C = F^T F, its inverse, and S0 (frame independent)
+C     C = F^T F, its inverse, and S0 = 2 C10 (I - I1bar/3 Cbar^-1),
+C     with Cbar^-1 = J^(2/3) C^-1 (frame independent)
       DO I = 1, 3
         DO J = 1, 3
           SUM = 0.D0
@@ -109,7 +117,7 @@ C     C = F^T F, its inverse, and S0 (frame independent)
       TRBAR = SCALE*(CC(1,1) + CC(2,2) + CC(3,3))
       DO I = 1, 3
         DO J = 1, 3
-          S0(I,J) = 2.D0*C10*(SCALE*DLT(I,J) - TRBAR/3.D0*CI(I,J))
+          S0(I,J) = 2.D0*C10*(DLT(I,J) - TRBAR/3.D0*CI(I,J)/SCALE)
         END DO
       END DO
 C
@@ -178,7 +186,7 @@ C     H = sum_i e^-x h_i(n) + B_i S0(n); store h_i(n+1)
         STATEV(6*NP + M) = S0(IV(M),JV(M))
       END DO
 C
-C     T = G H G^T
+C     T = Gbar H Gbar^T = J^(-2/3) G H G^T
       DO I = 1, 3
         DO J = 1, 3
           SUM = 0.D0
@@ -194,17 +202,18 @@ C     T = G H G^T
           DO K = 1, 3
             SUM = SUM + GG(I,K)*HI(K,J)
           END DO
-          TT(I,J) = SUM
+          TT(I,J) = SCALE*SUM
         END DO
       END DO
 C
 C     Kirchhoff stress, then Cauchy = Kirchhoff / J
       PVOL = 2.D0/D1*DET*(DET - 1.D0)
       FAC = 1.D0 - ASUM
+      TRT = TT(1,1) + TT(2,2) + TT(3,3)
       DO I = 1, 3
         DO J = 1, 3
           TAU(I,J) = FAC*2.D0*C10*(BB(I,J) - TRB/3.D0*DLT(I,J))
-     1             + PVOL*DLT(I,J) - TT(I,J)
+     1             + PVOL*DLT(I,J) - (TT(I,J) - TRT/3.D0*DLT(I,J))
         END DO
       END DO
       DO M = 1, NTENS
@@ -226,7 +235,9 @@ C     Tangent: (1/J) x Jaumann tangent of tau
      4      + 2.D0/9.D0*TRB*DLT(I,J)*DLT(K,L))
      5      + EVOL*DLT(I,J)*DLT(K,L)
      6      - 0.5D0*(DLT(I,K)*TT(J,L) + TT(I,K)*DLT(J,L)
-     7             + DLT(I,L)*TT(J,K) + TT(I,L)*DLT(J,K)))/DET
+     7             + DLT(I,L)*TT(J,K) + TT(I,L)*DLT(J,K))
+     8      + 2.D0/3.D0*(TT(I,J)*DLT(K,L) + DLT(I,J)*TT(K,L))
+     9      - 2.D0/9.D0*TRT*DLT(I,J)*DLT(K,L))/DET
         END DO
       END DO
 C

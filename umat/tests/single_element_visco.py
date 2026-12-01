@@ -168,14 +168,22 @@ def read_ccx_dat(path: Path) -> list[tuple[float, dict, np.ndarray]]:
     return [(t, u_blocks[t], s_blocks[t]) for t in sorted(s_blocks) if t in u_blocks]
 
 
-def read_abaqus_dat(path: Path) -> list[tuple[float, dict, np.ndarray]]:
-    """Same, from an Abaqus .dat file (output follows each increment summary)."""
+def read_abaqus_dat(path: Path, case: str) -> list[tuple[float, dict, np.ndarray]]:
+    """Same, from an Abaqus .dat file. Abaqus prints the total time to 3 significant
+    figures only (39.75 s appears as 39.7), so the time is rebuilt from the increment
+    number and the step definitions (fixed increments)."""
     text = path.read_text(errors="replace")
-    parts = re.split(r"TOTAL TIME COMPLETED\s+", text)[1:]
-    out = []
-    for part in parts:
-        t = round(float(re.match(_NUM, part).group(0)), 9)
-        body = part.split("INCREMENT", 1)[0] if "E L E M E N T" not in part.split("INCREMENT", 1)[0] else part
+    starts, t = [], 0.0
+    for dur, dt, _ in steps(case):
+        starts.append((t, dt))
+        t += dur
+    pieces = re.split(r"INCREMENT\s+(\d+)\s+SUMMARY", text)
+    out, step, prev = [], 0, 0
+    for k_str, body in zip(pieces[1::2], pieces[2::2]):
+        k = int(k_str)
+        if k <= prev:
+            step += 1
+        prev = k
         if "E L E M E N T   O U T P U T" not in body:
             continue
         lines = body.splitlines()
@@ -183,7 +191,8 @@ def read_abaqus_dat(path: Path) -> list[tuple[float, dict, np.ndarray]]:
         i_n = next(i for i, l in enumerate(lines) if "N O D E   O U T P U T" in l)
         s = np.array(_collect(lines[i_e:i_n], 8))
         u = {int(r[0]): np.array(r[1:]) for r in _collect(lines[i_n:], 4)}
-        out.append((t, u, s[:, 2:]))
+        t0, dt = starts[step]
+        out.append((round(t0 + k * dt, 9), u, s[:, 2:]))
     return out
 
 
@@ -255,6 +264,15 @@ def run_ccx(exe: str, job: Path) -> None:
         raise RuntimeError(f"ccx failed on {job.name}; see {job.stem}.ccx.log")
 
 
+def print_half_unit(v: np.ndarray) -> float:
+    """Print resolution of a stress state: half a unit in the 4th significant figure of
+    its largest component (Abaqus *EL PRINT). Components near zero are printed in
+    E format but carry only solver noise at this level, so the largest component
+    sets the resolution."""
+    mag = np.floor(np.log10(max(np.abs(v).max(), 1e-12)))
+    return 0.5 * 10.0 ** (mag - 3)
+
+
 def compare(case: str, label: str, results, refs: dict) -> dict:
     times = [t for t, _, _ in results]
     sig = {t: s.mean(axis=0) for t, _, s in results}
@@ -271,6 +289,9 @@ def compare(case: str, label: str, results, refs: dict) -> dict:
            "s12_final": sig[times[-1]][3]}
     F_end = F_from_u(results[-1][1])
     row["s_long_term"] = q(voigt(vr.long_term_cauchy(F_end, C10, D1, PRONY)))
+    if label == "abaqus_builtin":   # worst difference in units of Abaqus's own print rounding
+        row["max_err_print_units"] = max(np.abs(sig[t] - ref[t]).max() / print_half_unit(sig[t])
+                                         for t in times)
     if "algorithm" in refs and label == "ccx_umat":
         alg = {t: voigt(refs["algorithm"][t]) for t in times}
         row["max_err_vs_algorithm"] = max(np.abs(sig[t] - alg[t]).max() for t in times) / scale
@@ -337,7 +358,7 @@ def main() -> None:
         if args.collect_abaqus:
             dat = RUN / "abaqus" / f"{case}_builtin.dat"
             if dat.exists():
-                ares = read_abaqus_dat(dat)
+                ares = read_abaqus_dat(dat, case)
                 missing = [t for t, _, _ in ares if t not in refs[case]["continuum"]]
                 if missing:   # Abaqus output times not in the ccx set: add references
                     extra = references(case, missing)
@@ -349,7 +370,8 @@ def main() -> None:
                 print(f"(no Abaqus result for {case})")
 
     for r in rows:
-        extra = (f"  vs algorithm {r['max_err_vs_algorithm']:.1e}" if "max_err_vs_algorithm" in r else "")
+        extra = (f"  vs algorithm {r['max_err_vs_algorithm']:.1e}" if "max_err_vs_algorithm" in r else
+                 f"  ({r['max_err_print_units']:.2f} x print rounding)")
         lat = (f"  lateral {r['lateral_final']:.6f} (ref {r['lateral_final_ref']:.6f})"
                if "lateral_final" in r else "")
         print(f"{r['case']:9s} {r['solver']:15s} {r['outputs']:3d} outputs  max err vs continuum "
