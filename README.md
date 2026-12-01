@@ -107,7 +107,7 @@ built-in model are the independent reference.
 
 | Step | Material | Status |
 |---|---|---|
-| 2.1 | Compressible Neo-Hookean hyperelasticity | Done |
+| 2.1 | Compressible Neo-Hookean hyperelasticity | Done: UMAT verified in CalculiX, matches Abaqus's built-in model |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Next |
 | 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Planned |
 

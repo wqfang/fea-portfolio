@@ -8,7 +8,7 @@ and Abaqus.
 
 | Step | Material | Status |
 |---|---|---|
-| 2.1 | Compressible Neo-Hookean hyperelasticity | Done (this page) |
+| 2.1 | Compressible Neo-Hookean hyperelasticity | Done (this page): CalculiX and Abaqus |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Next |
 | 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Planned |
 
@@ -119,16 +119,46 @@ rebuilt solver really is calling this UMAT.
 
 ### 3. Abaqus cross-check (built-in model)
 
-`tests/single_element.py` also writes the four cases with the built-in
-Neo-Hookean model to `runs/single_element/abaqus/`, with `run_all.bat`.
+`tests/single_element.py` also writes the four cases with Abaqus's built-in
+`*HYPERELASTIC, NEO HOOKE` model (same C10 and D1) to
+`runs/single_element/abaqus/`, with `run_all.bat`. Abaqus/Standard Learning
+Edition 2026; each case runs to completion in 20 increments.
+
+| Case | Abaqus built-in vs closed form | Abaqus vs CalculiX UMAT (MPa) | Free stretch: Abaqus / exact |
+|---|---|---|---|
+| Uniaxial tension, lambda = 2 | 7.3e-05 (sigma_11 = 3.429) | 2.8e-04 | 0.7111362 / 0.7111361 |
+| Equibiaxial tension, lambda = 1.5 | 2.0e-04 (sigma_11 = 2.002) | 4.1e-04 | 0.4503775 / 0.4503775 |
+| Simple shear, gamma = 1 | 3.3e-05 (sigma_12 = 1.000, sigma_11 = 0.6667) | 3.3e-05 | |
+| Stretch then 90 deg rotation | 7.9e-05 (sigma_22 = 50.42) | 4.0e-03 | |
+
+- **The UMAT matches Abaqus's own Neo-Hookean model in every case**, including
+  the simple-shear normal stresses and the rigid rotation that the frame
+  convention gets wrong.
+- **The differences are Abaqus's print precision.** `*EL PRINT` writes stresses
+  to 4 significant figures (3.429 against 3.42873 MPa), which sets the 1e-4
+  level in the table; the largest absolute difference, 0.004 MPa, is the
+  rounding of 50.424 to 50.42. The nodal displacements are printed to 8
+  digits, and the free lateral stretches they give agree with the exact values
+  to about 1e-7.
+- **Abaqus uses C3D8H (hybrid) here; CalculiX uses C3D8.** With K/mu = 100 the
+  small-strain Poisson's ratio is 0.4950, just above the 0.495 that Abaqus
+  accepts on a non-hybrid element, so its copy of the decks uses the hybrid
+  element. Every case is a homogeneous deformation of a compressible material,
+  so the hybrid pressure variable takes the same value as the displacement
+  pressure and the stress is unchanged. CalculiX has no C3D8H.
+- **Warnings.** The shear and rotation runs report 40 and 42 warnings in the
+  Abaqus `.msg` file, about two per increment; the `.msg` files were not kept,
+  so their content is not recorded here. In both cases every node has a
+  prescribed displacement, and the results match the closed form.
+
+To rerun:
 
 1. Copy `runs/single_element/abaqus/` to the Windows VM.
 2. Run `run_all.bat` in an Abaqus Command window.
 3. Copy the `.dat` files back and run
    `uv run tests/single_element.py --ccx bin/ccx_2.23_umat --collect-abaqus`.
-
-Abaqus's C3D8 uses selectively reduced (B-bar) integration, but every case here
-is a homogeneous deformation, so it gives the same answer as full integration.
+   Abaqus's `*NODE PRINT` leaves out nodes whose values are all zero, and the
+   script treats them as fixed.
 
 ## Build and run
 
