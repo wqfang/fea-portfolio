@@ -10,7 +10,7 @@ and Abaqus.
 |---|---|---|
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: CalculiX and Abaqus |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: CalculiX and Abaqus |
-| 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Planned |
+| 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | In progress: fit to Treloar's data done; part model next |
 
 Units: mm, N, MPa.
 
@@ -365,6 +365,67 @@ normal stresses in simple shear and a history with changing volume can. **A visc
 relaxed and instantaneous responses can still disagree with the solver's own
 model in between**, which is why the tests compare whole histories.
 
+## Step 2.3: calibration and part-level model
+
+### 1. Fit to Treloar's rubber data (`calibration/fit_treloar.py`)
+
+**Data.** Treloar (1944), vulcanised natural rubber (8% sulphur) at 20 C, the
+classic data set for hyperelastic fitting, also used by the Abaqus rubber-fitting
+benchmark: uniaxial tension (UT), equibiaxial tension (ET) and pure shear (PS),
+13 points each, as stretch and nominal stress. `data/treloar_1944_20C.csv` holds
+the values transcribed from the `CANNsRUBBERdata.xlsx` workbook of the
+[LivingMatterLab/CANN](https://github.com/LivingMatterLab/CANN) repository
+(converted there from kg/cm^2 at 0.0980665 MPa per kg/cm^2), with the source in
+its header. Original: L. R. G. Treloar, *Trans. Faraday Soc.* 40 (1944) 59-70,
+[doi:10.1039/TF9444000059](https://doi.org/10.1039/TF9444000059).
+
+**Model.** Incompressible Neo-Hookean, one constant: the nominal stress is
+P = 2 C10 (lam - lam^-2) in UT, 2 C10 (lam - lam^-5) in ET and
+2 C10 (lam - lam^-3) in PS. C10 is fitted by least squares (scipy) to all three
+modes at once, over the stretches a squeezed seal sees (lam <= 2, 16 points)
+and, for contrast, over the full range (39 points).
+
+```bash
+uv run calibration/fit_treloar.py   # seconds; writes runs/calibration/
+```
+
+![Neo-Hookean fits to Treloar's data](runs/calibration/treloar_fit.png)
+
+| Fit | C10 (MPa) | Shear modulus 2 C10 (MPa) | RMS error, lam <= 2: UT / ET / PS (MPa) | RMS error, full range: UT / ET / PS (MPa) |
+|---|---|---|---|---|
+| **lam <= 2 (used for the part model)** | **0.1894** | **0.379** | 0.054 / 0.031 / 0.022 | 0.61 / 0.30 / 0.12 |
+| Full range | 0.2141 | 0.428 | 0.105 / 0.029 / 0.067 | 0.53 / 0.20 / 0.26 |
+
+- **One constant cannot fit all three modes.** Within lam <= 2, Neo-Hookean
+  is about right in equibiaxial tension (within 8%) but 18% stiff in uniaxial
+  tension at lam = 1.9: rubber softens at moderate stretch in a way that
+  depends on the deformation mode, which needs a second invariant term
+  (Mooney-Rivlin) to capture.
+- **Neo-Hookean misses the upturn.** Beyond lam of about 5 in UT and 3.5 in ET,
+  the chains approach their extensibility limit and the measured stress rises
+  steeply; Neo-Hookean stays nearly linear. Fitting the full range only trades
+  errors between the regions (UT RMS 0.53 instead of 0.61 MPa, while the
+  small-stretch error doubles), so the fit is restricted to the strains of the
+  application. Capturing the upturn needs a model such as Yeoh, Arruda-Boyce or
+  Ogden.
+- **The fitted shear modulus, 0.38 MPa,** is in the range usually reported for
+  this rubber (about 0.4 MPa).
+
+**Compressibility.** The UMAT is compressible (D1 = 2/K), while the fit is
+incompressible. With the fitted C10, the UMAT's nominal stresses at the 16 fit
+points differ from the incompressible curves by at most:
+
+| K/mu | Poisson's ratio | D1 (1/MPa) | Max difference |
+|---|---|---|---|
+| 100 (Steps 2.1-2.2) | 0.4950 | 5.28e-02 | 1.65% |
+| 1000 | 0.4995 | 5.28e-03 | 0.17% |
+| 5000 | 0.4999 | 1.06e-03 | 0.04% |
+
+So K/mu = 1000 represents the incompressible fit to 0.2%. Real rubber is closer
+to K/mu of several thousand, but the closer to incompressible, the more
+fully integrated displacement elements lock volumetrically (CalculiX has no
+hybrid elements), so the part model will check the choice.
+
 ## Build and run
 
 ```bash
@@ -377,6 +438,7 @@ uv run tests/single_element.py --ccx bin/ccx_2.23_umat_neohooke
 uv run tests/test_visco_point.py             # seconds
 uv run tests/single_element_visco.py         # ~20 s
 uv run tests/abaqus_formulation_check.py     # needs the Abaqus .dat files
+uv run calibration/fit_treloar.py            # Step 2.3 fit to Treloar's data
 ```
 
 `build_ccx_umat.sh` mirrors the Homebrew formula (same sources, patches and
