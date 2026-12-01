@@ -18,7 +18,7 @@ Three principles shape the work:
 | # | Project | Physics | Solvers | Status |
 |---|---|---|---|---|
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
-| 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **In progress**: Neo-Hookean done, viscoelasticity next |
+| 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **In progress**: Neo-Hookean done, viscoelasticity verified in CalculiX |
 | 3 | Ball drop on cover glass | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | Planned |
 | 4 | Automated design of experiments (DOE) + machine-learning surrogate | Parametric contact or bending | ccx + Python | Planned |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
@@ -108,7 +108,7 @@ built-in model are the independent reference.
 | Step | Material | Status |
 |---|---|---|
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: UMAT verified in CalculiX, matches Abaqus's built-in model |
-| 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Next |
+| 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | CalculiX verified; Abaqus cross-check pending |
 | 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Planned |
 
 Details: [`umat/README.md`](umat/README.md).

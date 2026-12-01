@@ -8,8 +8,8 @@ and Abaqus.
 
 | Step | Material | Status |
 |---|---|---|
-| 2.1 | Compressible Neo-Hookean hyperelasticity | Done (this page): CalculiX and Abaqus |
-| 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Next |
+| 2.1 | Compressible Neo-Hookean hyperelasticity | Done: CalculiX and Abaqus |
+| 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | CalculiX verified; Abaqus cross-check pending |
 | 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Planned |
 
 Units: mm, N, MPa.
@@ -72,7 +72,7 @@ stress does not turn with the body. **A UMAT that passes uniaxial tension can
 still be wrong**, which is why the test set includes simple shear and a rigid
 rotation.
 
-## Verification
+## Step 2.1 verification
 
 ### 1. Material-point driver (`tests/test_material_point.py`)
 
@@ -156,24 +156,163 @@ To rerun:
 1. Copy `runs/single_element/abaqus/` to the Windows VM.
 2. Run `run_all.bat` in an Abaqus Command window.
 3. Copy the `.dat` files back and run
-   `uv run tests/single_element.py --ccx bin/ccx_2.23_umat --collect-abaqus`.
+   `uv run tests/single_element.py --ccx bin/ccx_2.23_umat_neohooke --collect-abaqus`.
    Abaqus's `*NODE PRINT` leaves out nodes whose values are all zero, and the
    script treats them as fixed.
+
+## Step 2.2: finite-strain viscoelasticity
+
+`src/umat_visco.f` adds Prony-series relaxation to the Neo-Hookean model: the
+deviatoric (shape-changing) stress relaxes, the volumetric stress stays elastic.
+It is the Simo (1987) model, the same continuum model as Abaqus's
+`*HYPERELASTIC` with `*VISCOELASTIC, TIME=PRONY` (relaxation in shear only,
+k_i = 0), so the built-in model can serve as the Abaqus reference again.
+
+**Model.** With S0 = 2 C10 [J^(-2/3) I - I1bar/3 C^-1], the instantaneous
+isochoric second Piola-Kirchhoff stress (F S0 F^T is the deviatoric part of the
+instantaneous Kirchhoff stress):
+
+    tau(t) = tau_vol(J) + F S0 F^T - F (sum_i h_i) F^T
+    h_i(t) = int_0^t (g_i / tau_i) exp(-(t - s) / tau_i) S0(s) ds
+
+C10 is the instantaneous constant; the fully relaxed material is Neo-Hookean
+with C10 (1 - sum g_i). The internal stresses h_i live in the reference
+configuration, so a rigid rotation turns the relaxing stress with the body.
+
+**Update.** Over an increment S0 is taken as linear in time, for which the
+convolution integral is exact (x = dt/tau_i, r = (1 - e^-x)/x):
+
+    h_i(n+1) = e^-x h_i(n) + g_i (r - e^-x) S0(n) + g_i (1 - r) S0(n+1)
+
+so the stress is tau = tau_vol + (1 - A) F S0 F^T - F H F^T, with A = sum g_i (1 - r)
+and H fixed during the increment. The scheme is second order in the time step.
+
+**Tangent.** F H F^T is a push-forward of a fixed tensor, so its Jaumann
+tangent is only the geometric term 1/2 (d_ik T_jl + T_ik d_jl + d_il T_jk + T_il d_jk)
+with T = F H F^T, and
+
+    DDSDDE = [(1 - A) C_iso + C_vol - geometric term] / J
+
+where C_iso and C_vol are the Step 2.1 tangent split into its deviatoric and
+volumetric parts. The CalculiX build uses U instead of F (corotated frame,
+`-DCCX_COROT`), with U = sqrt(C) from a Jacobi eigen-decomposition.
+
+**Inputs.** `PROPS = C10, D1, g_1, tau_1, g_2, tau_2, ...` (up to 10 terms);
+`STATEV` holds h_i (6 per term) and S0 at the start of the increment (6), so
+`*DEPVAR` = 6 (N + 1). Test constants: C10 = 0.5 MPa, D1 = 0.02 /MPa as in Step
+2.1, with (g, tau) = (0.3, 0.2 s) and (0.2, 2 s): half the shear stiffness
+relaxes, on two time scales.
+
+### 1. Material-point driver (`tests/test_visco_point.py`)
+
+`tests/driver_visco.f90` carries the state variables from increment to
+increment, as Abaqus does, and can also make trial calls from a fixed state for
+the finite-difference tangent. The test runs both builds over 8 random
+histories of 12 increments each (large stretch and rotation, time increments
+from 1e-6 to 1 s, so dt/tau runs from 5e-6 to 5):
+
+| Check | Max relative difference |
+|---|---|
+| Abaqus build: stress vs NumPy implementation of the update (`ref/visco.py`) | 7.2e-15 |
+| Abaqus build: DDSDDE vs analytic tangent | 2.6e-15 |
+| Abaqus build: DDSDDE vs finite-difference Jaumann tangent | 7.3e-07 |
+| CalculiX build: stress vs R^T sigma R | 7.4e-15 |
+| CalculiX build: DDSDDE vs corotated tangent | 3.1e-15 |
+| Near-instant stretch vs Neo-Hookean with C10 | 9.4e-12 |
+| After an 80 s hold vs Neo-Hookean with C10 (1 - sum g) | 6.8e-16 |
+
+**Time integration against the continuum model.** For a 1 s ramp of combined
+stretch, shear and 60-degree rotation followed by a hold, the stress is
+compared with the hereditary integral evaluated by adaptive quadrature, which
+does not use the incremental update at all:
+
+| Increments per second | Error at t = 1 s (end of ramp) | Error at t = 3 s (hold) |
+|---|---|---|
+| 10 | 1.4e-05 | 1.4e-06 |
+| 20 | 3.5e-06 | 3.5e-07 |
+| 40 | 8.7e-07 | 8.7e-08 |
+| 80 | 2.2e-07 | 2.2e-08 |
+| 160 | 5.5e-08 | 5.4e-09 |
+
+The error falls by exactly 4 per halving: second order, as designed.
+
+### 2. Single-element relaxation tests in CalculiX (`tests/single_element_visco.py`)
+
+One C3D8 unit cube, NLGEOM, fixed increments of 0.01 s while loading and 0.05 s
+in the hold, to 40 s (20 times the longest relaxation time). Three cases:
+
+- **Simple shear**, ramped to gamma = 1 over 1 s, then held (every node prescribed).
+- **Stretch then rotation**: stretch 1.5 along x over 1 s, then rotated 90 degrees
+  about z over the next 1 s while relaxing, then held (every node prescribed).
+  The stretch direction ends along y, so the reported quantity is the
+  deviatoric sigma_22 - sigma_11; the 50 MPa pressure from J = 1.5 does not
+  relax.
+- **Uniaxial stretch** 1.5 over 1 s with the lateral faces free, then held. As the
+  shear stress relaxes the lateral faces keep moving, so the lateral stretch is
+  a result, not an input.
+
+References, none of which use CalculiX: the hereditary integral by quadrature
+for the prescribed F(t) (shear, rotation); for uniaxial, the model integrated in
+NumPy with 0.001-0.005 s steps and the lateral stretch solved from zero lateral
+stress at every step; and the long-term Neo-Hookean closed form at the final F.
+Errors are relative to the largest deviatoric stress in the history.
+
+![Single-element relaxation: CalculiX + UMAT vs references](runs/visco/relaxation.png)
+
+| Case | Quantity | End of loading: FE / reference | t = 40 s: FE / long-term closed form | Max error vs continuum | Max error vs same-increment update |
+|---|---|---|---|---|---|
+| Simple shear | sigma_12 | 0.72798 / 0.72798 | 0.50000 / 0.50000 | 1.2e-05 | 6.8e-08 |
+| Stretch then rotation | sigma_22 - sigma_11 | 0.31349 / 0.31349 | 0.31797 / 0.31798 | 4.4e-05 | 1.5e-05 |
+| Uniaxial, lateral free | sigma_11 | 1.09956 / 1.09955 | 0.78734 / 0.78734 | 3.9e-06 | 6.6e-07 |
+
+- **CalculiX runs the UMAT exactly as designed.** Against the same update in
+  NumPy at the same increments, the stresses agree to the solver's convergence
+  tolerance and print precision. The rotation case's 1.5e-5 is about 1e-5 MPa,
+  the 7th significant figure of stress components near 50 MPa.
+- **The remaining difference from the continuum model is the time step**: 1e-5
+  of the peak with 0.05 s increments against a 0.2 s relaxation time, the size
+  the second-order study above predicts.
+- **Every case relaxes to the long-term closed form**, and in the uniaxial case
+  the free lateral stretch follows: 0.817567 at 40 s, the same as the
+  reference to 6 digits (5e-8 at most over the history).
+- **The relaxing stress turns with the body.** After the 90-degree rotation the
+  stretch-direction stress is in sigma_22 and sigma_12 is zero (4e-15 MPa). The
+  dip and overshoot during the rotation are real: the rotation is prescribed
+  as a linear interpolation of nodal displacements, so the cube is distorted
+  on the way (J drops to 0.75 halfway), and the quadrature reference shows the
+  same transient.
+- **The tangent works in CalculiX:** 2 Newton iterations per increment in every
+  increment of all three cases (2,640 increments).
+
+### 3. Abaqus cross-check (built-in model)
+
+`tests/single_element_visco.py` also writes the three cases with Abaqus's
+built-in `*HYPERELASTIC, NEO HOOKE, MODULI=INSTANTANEOUS` and
+`*VISCOELASTIC, TIME=PRONY` (same constants, k_i = 0) to
+`runs/visco/abaqus/`, with `run_all.bat`. They use C3D8H elements (as in Step
+2.1) and `*VISCO` steps with fixed increments equal to the CalculiX ones.
+Pending: run them on the VM, copy the `.dat` files back, and run
+`uv run tests/single_element_visco.py --collect-abaqus`.
 
 ## Build and run
 
 ```bash
 brew install gcc arpack pkg-config          # gfortran, ARPACK eigen-solver library
-./build_ccx_umat.sh                          # ~2 min: downloads ccx 2.23 + SPOOLES, builds bin/ccx_2.23_umat
+./build_ccx_umat.sh                          # ~2 min: downloads ccx 2.23 + SPOOLES, builds bin/ccx_2.23_umat_neohooke
 uv run tests/test_material_point.py          # seconds
-uv run tests/single_element.py --ccx bin/ccx_2.23_umat
+uv run tests/single_element.py --ccx bin/ccx_2.23_umat_neohooke
+
+./build_ccx_umat.sh --umat src/umat_visco.f  # builds bin/ccx_2.23_umat_visco
+uv run tests/test_visco_point.py             # seconds
+uv run tests/single_element_visco.py         # ~20 s
 ```
 
 `build_ccx_umat.sh` mirrors the Homebrew formula (same sources, patches and
 compiler flags), replaces ccx's empty `umat.f` with the chosen UMAT
 (`--umat src/....f`), and adds `-DCCX_COROT`. In a deck, select the UMAT with a
 material name starting with `ABAQUSNL` (finite strain) and
-`*USER MATERIAL, CONSTANTS=2`. The tests run ccx on one thread (see
+`*USER MATERIAL, CONSTANTS=...`, plus `*DEPVAR` for a UMAT with state
+variables. The output binary is named after the UMAT source. The tests run ccx on one thread (see
 `verification/README.md` on multithreaded ccx 2.23).
 
 Tested with CalculiX 2.23 on macOS (Apple silicon, Homebrew gfortran from gcc 16)
@@ -188,8 +327,11 @@ From the ccx 2.23 manual (section 8.5.2) and `umat_abaqusnl.f`:
   name with finite strain (corotated logarithmic strain in, corotated Cauchy
   stress out). The prefix is removed before the name reaches the routine.
 - Not supplied: `SSE, SPD, SCD, RPL, DDSDDT, DRPLDE, DRPLDT, PREDEF, DPRED, DROT,
-  PNEWDT, CELENT, LAYER, KSPT`. This UMAT computes stress from `DFGRD1` alone,
-  so it needs none of them.
+  PNEWDT, CELENT, LAYER, KSPT`. Both UMATs compute stress from `DFGRD1`,
+  `DTIME` and `STATEV` alone, so they need none of them.
+- `STATEV` is reset to its value at the start of the increment before every
+  call (`xstate = xstateini`), and `DTIME` is the increment's time, so a
+  history-dependent UMAT can update its state in place, as in Abaqus.
 - CalculiX symmetrizes DDSDDE (21 constants instead of 36) and maps it to its
   own tangent with U^-1, which is exact for the stress but only approximate for
   the tangent; convergence was still two Newton iterations per increment here.

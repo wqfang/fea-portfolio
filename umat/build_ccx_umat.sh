@@ -14,7 +14,7 @@
 #                       --spooles-tarball ~/Downloads/spooles.2.2.tgz   # offline
 #
 # Needs (macOS): brew install gcc arpack pkg-config
-# Output: bin/ccx_<version>_umat
+# Output: bin/ccx_<version>_<umat file name>, e.g. bin/ccx_2.23_umat_neohooke
 set -euo pipefail
 
 VER=2.23
@@ -98,5 +98,6 @@ make -s -j"$JOBS" -C "$SRC" "ccx_$VER" \
   LIBS="$LIBS" >"$BUILD/make.log" 2>&1 || { tail -30 "$BUILD/make.log"; exit 1; }
 
 mkdir -p "$HERE/bin"
-cp "$SRC/ccx_$VER" "$HERE/bin/ccx_${VER}_umat"
-echo "Built $HERE/bin/ccx_${VER}_umat"
+OUT="$HERE/bin/ccx_${VER}_$(basename "$UMAT" .f)"
+cp "$SRC/ccx_$VER" "$OUT"
+echo "Built $OUT"
