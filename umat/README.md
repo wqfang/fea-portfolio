@@ -146,8 +146,9 @@ material name starting with `ABAQUSNL` (finite strain) and
 `*USER MATERIAL, CONSTANTS=2`. The tests run ccx on one thread (see
 `verification/README.md` on multithreaded ccx 2.23).
 
-Tested here with CalculiX 2.21 on Linux (gfortran 13); the macOS build of 2.23
-follows the same steps.
+Tested with CalculiX 2.23 on macOS (Apple silicon, Homebrew gfortran from gcc 16)
+and CalculiX 2.21 on Linux (gfortran 13); both give the results above to every
+printed digit.
 
 ## Notes on the CalculiX interface
 
