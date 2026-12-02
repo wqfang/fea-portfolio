@@ -1,0 +1,10 @@
+[project]
+name = "fea-impact"
+version = "0.1.0"
+description = "Ball impact on glass: Hertz impact verification and cover-glass drop model (CalculiX, Abaqus)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.0",
+    "matplotlib>=3.8",
+]

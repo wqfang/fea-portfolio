@@ -19,7 +19,7 @@ Three principles shape the work:
 |---|---|---|---|---|
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
-| 3 | Ball drop on cover glass | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | Planned |
+| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: Hertz impact verified in CalculiX |
 | 4 | Automated design of experiments (DOE) + machine-learning surrogate | Parametric contact or bending | ccx + Python | Planned |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
 
@@ -113,6 +113,27 @@ built-in model are the independent reference.
 
 Details: [`umat/README.md`](umat/README.md).
 
+## Project 3: ball drop on cover glass
+
+A steel ball dropped on a phone-size cover glass, built up from a case with a
+closed-form answer to the product question: how does the peak tensile stress
+in the glass depend on drop height, glass support and adhesive stiffness?
+CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
+
+| Step | Model | Status |
+|---|---|---|
+| 3.1 | 20 mm steel ball on a thick glass block, axisymmetric, against Hertz impact theory | CalculiX done: peak force +1.5%, contact time -1%, rebound speed = impact speed; Abaqus decks ready |
+| 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | Next |
+| 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Planned |
+| 3.4 | Optional: adhesive debonding with cohesive elements | Optional |
+
+- **Solver pitfall:** CalculiX (2.21 and 2.23) gets dynamics with
+  axisymmetric elements wrong: initial velocities are ignored and a free body
+  under gravity moves 1.9 times too far. The CalculiX runs therefore use a 5
+  degree 3D wedge held axisymmetric by a cylindrical transform.
+
+Details: [`impact/README.md`](impact/README.md).
+
 ## Quick start
 
 Requirements: [uv](https://docs.astral.sh/uv/) and CalculiX (`ccx`). Abaqus is
@@ -153,6 +174,14 @@ umat/                            Project 2
   build_ccx_umat.sh              builds CalculiX with the UMAT compiled in
   ref/                           Python reference implementation of the material
   tests/                         material-point driver and single-element tests
+  calibration/, data/            fit to Treloar's rubber data
+  part/                          O-ring seal model
+impact/                          Project 3
+  README.md                      plan and write-up
+  hertz_impact.py                step 3.1, Hertz impact verification
+  revolve.py                     axisymmetric mesh to 3D wedge for CalculiX dynamics
+  repro/                         minimal decks for the CalculiX axisymmetric-dynamics bug
+  runs/                          results, plots and Abaqus decks
 ```
 
 ## Tools
