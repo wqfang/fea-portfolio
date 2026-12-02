@@ -104,14 +104,16 @@ HEX20 = HEX8 + [(0.5, 0, 0), (1, 0.5, 0), (0.5, 1, 0), (0, 0.5, 0),
                 (0, 0, 0.5), (1, 0, 0.5), (1, 1, 0.5), (0, 1, 0.5)]
 
 
-def build(level: int, etype: str, nza: int | None = None, nband: int | None = None) -> dict:
-    """nza, nband: override the adhesive layers through its thickness and elements across the band."""
+def build(level: int, etype: str, nza: int | None = None, nband: int | None = None,
+          w_adh: float = W_ADH) -> dict:
+    """nza, nband: override the adhesive layers through its thickness and elements across the band;
+    w_adh: width of the adhesive band (mm)."""
     p = dict(LEVELS[level])
     if nza:
         p["nza"] = nza
     order = 2 if etype.startswith("C3D20") else 1
-    X = graded(A, p["h0"], p["ratio"], p["hmax"], 0.5, W_ADH, nband)
-    Y = graded(B, p["h0"], p["ratio"], p["hmax"], 0.5, W_ADH, nband)
+    X = graded(A, p["h0"], p["ratio"], p["hmax"], 0.5, w_adh, nband)
+    Y = graded(B, p["h0"], p["ratio"], p["hmax"], 0.5, w_adh, nband)
     Z = list(np.linspace(-T_ADH, 0.0, p["nza"] + 1)) + list(np.linspace(0.0, H, p["nz"] + 1))[1:]
     nza = p["nza"]
     f = order                                   # fine-grid index multiplier
@@ -128,7 +130,7 @@ def build(level: int, etype: str, nza: int | None = None, nband: int | None = No
 
     pattern = HEX20 if order == 2 else HEX8
     glass, adh = [], []
-    xb, yb = X.index(A - W_ADH), Y.index(B - W_ADH)
+    xb, yb = X.index(A - w_adh), Y.index(B - w_adh)
     for k in range(len(Z) - 1):
         for j in range(len(Y) - 1):
             for i in range(len(X) - 1):
@@ -617,6 +619,8 @@ def main() -> None:
                     help="adhesive element type if not --element (adhesive mesh check)")
     ap.add_argument("--adh-layers", type=int, default=None, help="adhesive elements through its thickness")
     ap.add_argument("--band-elements", type=int, default=None, help="elements across the 2 mm adhesive band")
+    ap.add_argument("--e-adh", type=float, default=E_ADH, help="adhesive small-strain modulus, MPa")
+    ap.add_argument("--band-width", type=float, default=W_ADH, help="adhesive band width, mm")
     ap.add_argument("--d-max", type=float, default=6.0, help="static ball travel, mm")
     ap.add_argument("--dt", type=float, default=5e-6)
     ap.add_argument("--t-end", type=float, default=6e-3)
@@ -635,7 +639,7 @@ def main() -> None:
     if args.abaqus is not None:
         write_abaqus(args.abaqus or [10.0, 30.0, 50.0], args.t_end)
         return
-    m = build(args.level, args.element, args.adh_layers, args.band_elements)
+    m = build(args.level, args.element, args.adh_layers, args.band_elements, args.band_width)
     print(f"mesh {args.element} level {args.level}: {m['n_x']} x {m['n_y']} in plane, "
           f"{len(m['glass'])} glass + {len(m['adh'])} adhesive elements, {m['n_nodes']} nodes")
     tag = f"{args.element}_n{args.level}"
@@ -644,10 +648,14 @@ def main() -> None:
         tag += f"_adh{args.adh_element}"
     if args.adh_layers or args.band_elements:
         tag += f"_a{args.adh_layers or LEVELS[args.level]['nza']}x{args.band_elements or 2}"
+    if args.e_adh != E_ADH:
+        tag += f"_E{args.e_adh:g}"
+    if args.band_width != W_ADH:
+        tag += f"_w{args.band_width:g}"
     if args.static:
         job = RUN / f"static_{tag}.inp"
         if not args.report_only:
-            job.write_text(deck(m, "static", d_max=args.d_max))
+            job.write_text(deck(m, "static", d_max=args.d_max, e_adh=args.e_adh))
             run_ccx(job, vtu=False)
         h = histories(job)
         for k in range(1, len(h["t"]), max(1, len(h["t"]) // 12)):
@@ -657,7 +665,7 @@ def main() -> None:
         job = RUN / f"drop{hcm:g}cm_{tag}_{'dt' if args.direct else 'auto'}{args.dt * 1e6:g}us.inp"
         if not args.report_only:
             job.write_text(deck(m, "drop", v0=v0, dt=args.dt, t_end=args.t_end, ball=args.ball,
-                                k_pen=args.k_pen, direct=args.direct))
+                                k_pen=args.k_pen, direct=args.direct, e_adh=args.e_adh))
             run_ccx(job, vtu=False)
         h = histories(job)
         k = int(np.argmax(h["F"]))
