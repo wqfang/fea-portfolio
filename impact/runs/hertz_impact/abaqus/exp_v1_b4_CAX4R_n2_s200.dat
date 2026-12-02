@@ -1,0 +1,88 @@
+1
+
+   Abaqus Learning Edition 2026                                  Date 02-Dec-2026   Time 03:58:06
+   
+
+
+
+     PROCESSING PART, INSTANCE, AND ASSEMBLY INFORMATION
+   *******************************************************
+
+
+     END PROCESSING PART, INSTANCE, AND ASSEMBLY INFORMATION
+   ***********************************************************
+
+
+
+
+     OPTIONS BEING PROCESSED
+   ***************************
+
+
+  *heading
+          exp_v1_b4_CAX4R_n2_s200: Hertz impact, 20 mm steel ball on glass, v0 = 1000 mm/s                                                                                                                                                                                                                                                                                                                                                                                                                                                
+  *material, name=STEEL
+  *elastic
+  *density
+  *material, name=GLASS
+  *elastic
+  *density
+  *solidsection, elset=EBALL, material=STEEL
+  *solidsection, elset=EBLOCK, material=GLASS
+  *solidsection, elset=EBALL, material=STEEL
+  *solidsection, elset=EBLOCK, material=GLASS
+  *surface, name=SSPHERE, type=ELEMENT
+  *surface, name=SFLAT, type=ELEMENT
+  *surface, name=SSPHERE, type=ELEMENT
+  *surface, name=SFLAT, type=ELEMENT
+  *surfaceinteraction, name=FRICTIONLESS
+  *boundary
+  *solidsection, elset=EBALL, material=STEEL
+  *solidsection, elset=EBLOCK, material=GLASS
+  *initialconditions, type=VELOCITY
+  *initialconditions, type=VELOCITY
+  *output, history, timeinterval=4.59182e-07
+  *output, field, timeinterval=2.29591e-06
+  *step, name=Step-1
+  *energyoutput
+  *step, name=Step-1
+  *dynamic, explicit
+  *output, history, timeinterval=4.59182e-07
+  *contactoutput, cpset=CPBALL
+  *energyoutput
+  *output, field, timeinterval=2.29591e-06
+  *nodeoutput
+  *contactoutput
+  *endstep
+  *surfaceinteraction, name=FRICTIONLESS
+  *boundary
+  *surface, name=SSPHERE, type=ELEMENT
+  *surface, name=SFLAT, type=ELEMENT
+  *step, name=Step-1
+  *dynamic, explicit
+  *contactpair, interaction=FRICTIONLESS, mechanicalconstraint=PENALTY, cpset=CPBALL
+  *endstep
+
+
+
+                            P R O B L E M   S I Z E
+
+
+          NUMBER OF ELEMENTS IS                                   600
+          NUMBER OF NODES IS                                      662
+          NUMBER OF NODES DEFINED BY THE USER                     662
+          TOTAL NUMBER OF VARIABLES IN THE MODEL                 1324
+          (DEGREES OF FREEDOM PLUS MAX NO. OF ANY LAGRANGE MULTIPLIER
+           VARIABLES. INCLUDE *PRINT,SOLVE=YES TO GET THE ACTUAL NUMBER.)
+
+
+
+                              END OF USER INPUT PROCESSING
+
+
+
+     JOB TIME SUMMARY
+       USER TIME (SEC)      =     0.10    
+       SYSTEM TIME (SEC)    =      0.0    
+       TOTAL CPU TIME (SEC) =     0.10    
+       WALLCLOCK TIME (SEC) =            0

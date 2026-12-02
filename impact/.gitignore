@@ -1,8 +1,10 @@
 .venv/
 __pycache__/
-# solver output: keep decks, results_*.csv, *_force.csv, *_history.csv and plots
+# solver output: keep decks, Abaqus .dat, results_*.csv, *_force.csv, *_history.csv and plots
+# (CalculiX .dat is ignored; other Abaqus output is ignored by the root .gitignore)
 runs/**/*.frd
 runs/**/*.dat
+!runs/**/abaqus/*.dat
 runs/**/*.sta
 runs/**/*.cvg
 runs/**/*.12d

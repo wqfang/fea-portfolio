@@ -2,3 +2,25 @@
 *.cvg
 *.frd
 *.sta
+
+# Abaqus output: keep decks (.inp) and printed results (.dat); ignore the rest
+*.odb
+*.odb_f
+*.msg
+*.prt
+*.com
+*.sim
+*.lck
+*.env
+*.ipm
+*.023
+*.abq
+*.mdl
+*.pac
+*.res
+*.sel
+*.stt
+*.rpt
+*.rec
+abaqus.rpy*
+abaqus_acis.log
