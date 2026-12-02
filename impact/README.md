@@ -14,7 +14,7 @@ Units: mm, tonne, s, N, MPa.
 | 3.1 | Ball on a thick glass block, axisymmetric | Hertz impact theory (closed form) | Done: CalculiX, Abaqus/Standard and Explicit |
 | 3.2 | Ball on a 0.6 mm cover glass on an adhesive frame, quarter model | Infinite-plate impedance; quasi-static energy estimate; CalculiX vs Abaqus/Explicit | Done: CalculiX and Abaqus/Explicit |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Convergence; energy checks | CalculiX done |
-| 3.4 | Optional: adhesive debonding with cohesive elements | | Optional |
+| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer | DCB against beam theory; CalculiX cohesive UMAT vs Abaqus cohesive elements | In progress: cohesive UMAT verified |
 
 ## Step 3.1: Hertz impact on a glass block (`hertz_impact.py`)
 
@@ -531,3 +531,29 @@ uv run cover_glass.py --drop 30 --dt 1e-5 --t-end 1.6e-3 --level 2 --adh-element
 uv run mesh_check.py                                          # stiffness table above
 uv run cover_glass.py --report-only                           # results.csv, study.csv, plots
 ```
+
+## Step 3.4: adhesive debonding (in progress)
+
+**Question.** At what drop height does the glass start to peel off the frame, and how
+does that depend on the adhesive's strength? In the step 3.2 drops the glass pivots on
+the band: the inner edge of the adhesive is squeezed, the outer edge pulled open (41%
+of the layer thickness at 50 cm). A bonded joint fails where it is pulled open.
+
+**Approach.** The adhesive band becomes a cohesive layer with a bilinear
+traction-separation law and damage (quadratic stress initiation, Benzeggagh-Kenane
+mixed-mode energy, no damage in compression):
+
+- **CalculiX** has no cohesive elements, so the law is a UMAT on the band's existing
+  solid elements, built with the Project 2 tooling: `umat/src/umat_cohesive.f`,
+  verified at the material point and in a single element (Project 2, step 2.4).
+- **Abaqus** uses its built-in COH3D8 cohesive elements with the same constants, on the
+  same mesh, so the Learning Edition's node count does not change.
+- The strengths and fracture energies are **illustrative** values for a structural tape
+  or adhesive and are varied; no test data for a specific product are used.
+
+| Sub-step | Content | Status |
+|---|---|---|
+| 1 | Cohesive UMAT: material point and single element against an independent implementation; Abaqus single-element decks | Done in CalculiX; Abaqus decks ready |
+| 2 | Double cantilever beam (mode I): force-opening curve and crack growth against beam theory, CalculiX + UMAT and Abaqus | Next |
+| 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Planned |
+| 4 | Drop with debonding: damage along the band, drop height at damage initiation and at first separation, for a range of strengths; Abaqus/Explicit cross-check | Planned |

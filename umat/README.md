@@ -11,6 +11,7 @@ the material to test data and uses it in a part: an O-ring seal.
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: CalculiX and Abaqus |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: CalculiX and Abaqus |
 | 2.3 | Fit to Treloar's rubber data; O-ring seal part model | Done: CalculiX and Abaqus |
+| 2.4 | Cohesive layer with damage, for adhesive debonding in Project 3 (step 3.4) | In progress: material point and single element verified in CalculiX; Abaqus decks ready |
 
 Units: mm, N, MPa, s.
 
@@ -438,6 +439,82 @@ K/mu = 1000). Every run completes with the CalculiX increments (50 in the squeez
   force where CalculiX's CPE4 is 20% above it.
 - **Relaxation matches**: both reach the long-term force, 0.2546 N/mm, by 40 s.
 
+## Step 2.4: cohesive layer with damage (`src/umat_cohesive.f`)
+
+For adhesive debonding in Project 3 (step 3.4). CalculiX has no cohesive elements, so
+this UMAT puts Abaqus's cohesive law on a thin layer of ordinary solid elements; Abaqus's
+built-in COH3D8 element with the same constants is the reference.
+
+**Law.** The Abaqus bilinear traction-separation law: initiation by the quadratic
+stress criterion (QUADS), linear softening, Benzeggagh-Kenane (BK) mixed-mode
+fracture energy, damage that never heals, and no damage on a compressive normal
+separation:
+
+    t = (1 - D) K delta,  K = diag(Kn, Ks, Ks)
+    delta_m = sqrt(<delta_n>^2 + delta_s^2)
+    (Kn <delta_n> / TN)^2 + (Ks delta_s / TS)^2 = 1 at initiation (delta_m0)
+    Gc = GIC + (GIIC - GIC) B^eta,  B = Ks delta_s^2 / (Kn <delta_n>^2 + Ks delta_s^2)
+    delta_mf = 2 Gc / Teff0,  D = delta_mf (delta_m - delta_m0) / (delta_m (delta_mf - delta_m0))
+
+**Kinematics.** The separation is the displacement jump across a layer of thickness
+T0 deformed uniformly, delta = T0 (F e3 - e3): delta_n = T0 (F33 - 1), delta_s = T0
+(F13, F23). The traction is the stress on the layer face (sigma_33, sigma_13,
+sigma_23); a small in-plane modulus keeps the element stable while carrying almost no
+in-plane load, like a cohesive element. The jump is used rather than the stretch U,
+because at failure the separation is several times the layer thickness and the
+polar decomposition would see large spurious rotations. CalculiX gets R^T sigma R
+(`-DCCX_COROT`). Optional viscous regularization as Abaqus `*DAMAGE STABILIZATION`.
+
+`PROPS = T0, KN, KS, TN, TS, GIC, GIIC, ETA, EIP, VISC`; `*DEPVAR` = 4 (D, regularized
+D, largest initiation index, mode mix). Test constants: T0 = 0.15 mm, Kn = 200, Ks = 25
+N/mm^3, TN = 2, TS = 3 MPa, GIC = 0.3, GIIC = 0.9 N/mm, eta = 2.284.
+
+**Finding: with Kn != Ks the law does not dissipate Gc in mixed mode.** The final
+separation is set from the effective traction |K delta| at initiation, but the work
+is done by the work-conjugate traction, so along a proportional path the work to full
+separation is Gc (Kn cn^2 + Ks cs^2) / sqrt(Kn^2 cn^2 + Ks^2 cs^2), (cn, cs) the
+direction of the separation: 24% less than Gc for the mixed path below. In pure modes
+it is Gc exactly. The UMAT follows the Abaqus definition; the Abaqus single-element
+run will show whether Abaqus behaves the same.
+
+### Verification
+
+**1. Material point (`tests/test_cohesive_point.py`)**, both builds, against an
+independent NumPy implementation (`ref/cohesive.py`), on mode I, mode II and
+mixed-mode histories with unloading, reloading, compression, shear reversal, in-plane
+stretch and rotation about the layer normal:
+
+| Check | Result |
+|---|---|
+| Stress, Abaqus build, vs ref/cohesive.py | 1.1e-14 |
+| Stress, CalculiX build, vs R^T sigma R | 1.2e-14 |
+| Damage left after each history | identical |
+| DDSDDE vs central differences while the damage grows, mode I / mode II | 3.0e-09 / 1.3e-08 |
+| Peak traction, mode I / mode II | 1.9999 / 2.9993 MPa (TN = 2, TS = 3) |
+| Work to full separation, mode I / mode II | 0.30000 / 0.90000 N/mm (GIC, GIIC) |
+| Work to full separation, mixed (B = 0.135) | 0.23376 N/mm, as predicted (Gc = 0.30621) |
+| Viscous regularization vs reference | identical |
+
+![Traction-separation histories of the cohesive UMAT](runs/cohesive/traction_separation.png)
+
+**2. Single element in CalculiX (`tests/single_element_cohesive.py`).** One layer of
+unit area and thickness 0.15 mm, bottom face fixed, top face prescribed (C3D8 with the
+UMAT, NLGEOM, 40 increments per segment):
+
+| History | CalculiX + UMAT vs ref/cohesive.py |
+|---|---|
+| Mode I: open to half the final separation, close, open to 1.2 times it | 2.4e-07 |
+| Mode II: shear to half, back, 1.2 times the other way | 1.8e-15 |
+| Mixed, proportional (normal : shear = 1 : 1), to full separation | 2.6e-07 |
+
+![Single element: CalculiX + cohesive UMAT against the reference](runs/cohesive/single_element.png)
+
+The differences are CalculiX's print precision. With every node prescribed the model
+has no unknowns (CalculiX warns so) and the run evaluates the material along the
+path, as the rotation tests of Step 2.1 do. The same three histories are written as
+Abaqus decks with one COH3D8 element and the built-in law (`runs/cohesive/abaqus/`);
+`--collect-abaqus` adds them to the table and the plot.
+
 ## Build and run
 
 ```bash
@@ -454,6 +531,10 @@ uv run tests/abaqus_formulation_check.py     # needs the Abaqus .dat files
 uv run calibration/fit_treloar.py            # Step 2.3 fit, seconds
 uv run part/oring.py                         # Step 2.3 O-ring, ~15 min (--report-only re-reads)
 uv run part/sketch_oring.py                  # O-ring illustrations
+
+./build_ccx_umat.sh --umat src/umat_cohesive.f   # bin/ccx_2.23_umat_cohesive
+uv run tests/test_cohesive_point.py          # seconds
+uv run tests/single_element_cohesive.py      # seconds
 ```
 
 `build_ccx_umat.sh` mirrors the Homebrew formula (same sources, patches and flags),
