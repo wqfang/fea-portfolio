@@ -546,17 +546,19 @@ mixed-mode energy, no damage in compression):
 - **CalculiX** has no cohesive elements, so the law is a UMAT on the band's existing
   solid elements, built with the Project 2 tooling: `umat/src/umat_cohesive.f`,
   verified at the material point and in a single element (Project 2, step 2.4).
-- **Abaqus** uses its built-in COH3D8 cohesive elements with the same constants, on the
-  same mesh, so the Learning Edition's node count does not change.
+- **CalculiX only.** The law reproduces Abaqus's cohesive-element law, and decks of a
+  single Abaqus COH3D8 element are ready (Project 2, step 2.4), but step 3.4 is not
+  cross-checked in Abaqus; the references are closed-form solutions and energy
+  balances.
 - The strengths and fracture energies are **illustrative** values for a structural tape
   or adhesive and are varied; no test data for a specific product are used.
 
 | Sub-step | Content | Status |
 |---|---|---|
-| 1 | Cohesive UMAT: material point and single element against an independent implementation; Abaqus single-element decks | Done in CalculiX; Abaqus decks ready |
-| 2 | Double cantilever beam (mode I): force-opening curve and crack growth against beam theory and LEFM | Done (CalculiX) |
-| 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Next |
-| 4 | Drop with debonding: damage along the band, drop height at damage initiation and at first separation, for a range of strengths; Abaqus/Explicit cross-check | Planned |
+| 1 | Cohesive UMAT: material point and single element against an independent implementation | Done |
+| 2 | Double cantilever beam (mode I): force-opening curve and crack growth against beam theory and LEFM | Done |
+| 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Done: Kn = 212, Ks = 20 N/mm^3 |
+| 4 | Drop with debonding: damage along the band, drop height at damage initiation and at first separation, for a range of strengths | Next |
 
 ### Double cantilever beam (`dcb.py`)
 
@@ -627,4 +629,51 @@ layers) on a half-thickness cohesive layer whose lower face is held at u_z = 0.
 (cd ../umat && ./build_ccx_umat.sh --umat src/umat_cohesive.f)   # bin/ccx_2.23_umat_cohesive
 uv run dcb.py                    # 5 runs, about 9 min
 uv run dcb.py --report-only
+```
+
+### Calibrating the cohesive layer to the adhesive
+
+For the drop, the adhesive band becomes the cohesive layer (`cover_glass.py --coh KN
+KS`: one layer of C3D8 elements with the cohesive UMAT, built as
+`umat/bin/ccx_2.23_umat_cohesive`). Its stiffnesses are chosen so that, before any
+damage, the glass responds as with the Neo-Hookean adhesive of steps 3.2-3.3: then
+debonding is the only change. The cohesive layer's springs are uncoupled, while the
+Neo-Hookean band is a thin, nearly incompressible solid held by the glass and the
+frame, so neither value follows from E = 10 MPa directly. Static ball pushes with
+candidate pairs, against the Neo-Hookean push:
+
+![Cohesive layer calibrated to the Neo-Hookean adhesive](runs/cover_glass/cohesive_calibration.png)
+
+| Kn (N/mm^3) | Ks (N/mm^3) | Force at 1 / 2.5 mm travel | Back-face stress at 1 / 2.5 mm |
+|---|---|---|---|
+| 100 | 23 | -14.6% / -12.4% | -12.6% / -10.0% |
+| 200 | 23 | -1.0% / +0.3% | -1.0% / +0.3% |
+| 300 | 23 | +7.4% / +8.5% | +6.1% / +6.9% |
+| 400 | 23 | +13.3% / +14.4% | +11.0% / +11.5% |
+| 200 | 10 | -1.9% / -5.9% | -1.7% / -4.3% |
+| 200 | 50 | +0.5% / +10.9% | +0.1% / +8.1% |
+| 212 | 23 | +0.2% / +1.4% | +0.0% / +1.3% |
+| **212** | **20** | **-0.0% / +0.1%** | **-0.1% / +0.3%** |
+
+- **Kn sets the stiffness at small travel, Ks the stiffening at large travel**, where
+  the glass also stretches as a membrane and pulls the band inward.
+- **The chosen pair, Kn = 212 and Ks = 20 N/mm^3, matches within 0.4%** in force and
+  back-face stress up to 2.5 mm of travel (the 50 cm drop reaches 2.47 mm); the
+  quasi-static estimates at 10, 30 and 50 cm agree within 0.3%.
+- **The values are physical.** Ks is close to G / t = 23 N/mm^3, the shear modulus of
+  the adhesive over its thickness. Kn t = 32 MPa is the apparent modulus of a thin,
+  bonded strip of nearly incompressible rubber (2 mm wide, 0.15 mm thick): it cannot
+  thin without squeezing material out sideways, so it is about three times stiffer
+  than its E of 10 MPa, and far less than the fully confined K + 4G/3 = 38 MPa.
+- **The drop matches too.** The 30 cm drop with the calibrated layer (no damage), run
+  to 1.6 ms, gives a peak force of 146.7 N against 146.6 N and a peak back-face stress
+  of 971.1 against 971.2 MPa with the Neo-Hookean band; the adhesive's stored energy
+  follows within 2%, and the energy balance closes to 0.34%. CalculiX
+  reports the UMAT's strain energy (`ELSE`), so the energy check carries over.
+
+```bash
+(cd ../umat && ./build_ccx_umat.sh --umat src/umat_cohesive.f)
+uv run cover_glass.py --static --d-max 3 --coh 212 20           # and the other pairs
+uv run cover_glass.py --drop 30 --dt 1e-5 --t-end 1.6e-3 --coh 212 20
+uv run cover_glass.py --report-only                             # cohesive_calibration.png / .csv
 ```

@@ -128,7 +128,7 @@ CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
 | 3.1 | 20 mm steel ball on a thick glass block, axisymmetric, against Hertz impact theory | Done: CalculiX peak force +1.5%, contact time -1%, rebound speed = impact speed; Abaqus/Standard within 1.4% of CalculiX, Explicit within 1.1% of Hertz |
 | 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | Done: 10 to 50 cm drops, 524 to 1,324 MPa peak back-face stress, 17 to 20% above the quasi-static estimate; Abaqus/Explicit agrees (force within 4.3%, stress at the same point within 3 to 7%) |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | CalculiX done: a 100x stiffer adhesive raises the peak stress 32%, a 4x wider band 17%; the drop is 14 to 27% above the quasi-static estimate in every case |
-| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer (CalculiX cohesive UMAT, Abaqus cohesive elements) | In progress: cohesive UMAT verified at the material point, in a single element and in a DCB against LEFM (within 0.7% during crack growth) |
+| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer (CalculiX cohesive UMAT) | In progress: cohesive UMAT verified at the material point, in a single element and in a DCB against LEFM (within 0.7% during crack growth); layer stiffness calibrated to the adhesive (within 0.4%) |
 
 - **Solver pitfall:** CalculiX (2.21 and 2.23) gets dynamics with
   axisymmetric elements wrong: initial velocities are ignored and a free body

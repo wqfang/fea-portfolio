@@ -57,6 +57,8 @@ PATCH_T = 1.0                              # patch thickness (mm)
 E_HEAVY = 2.1e7                            # 'heavy' ball patch: 100 x steel, effectively rigid
 SLAVE_R = 2.4                              # glass top faces within this x, y are slave faces
 RUN = HERE / "runs" / "cover_glass"
+COH_EXE = HERE.parent / "umat" / "bin" / "ccx_2.23_umat_cohesive"   # ccx with umat_cohesive.f (step 3.4)
+COH_ETA, COH_EIP = 2.284, 0.02       # BK exponent; in-plane modulus of the cohesive layer (MPa)
 
 LEVELS = {  # core element size, growth ratio, max size, glass layers, adhesive layers
     0: dict(h0=0.40, ratio=1.35, hmax=5.0, nz=1, nza=1),   # Abaqus/Explicit, SC8R, < 1,000 nodes
@@ -197,9 +199,19 @@ def adhesive_material(e_adh: float = E_ADH) -> list[str]:
             "*DENSITY", f"{RHO_ADH}"]
 
 
+def cohesive_material(coh: dict) -> list[str]:
+    """The adhesive band as a cohesive layer (umat/src/umat_cohesive.f, step 3.4): PROPS T0,
+    KN, KS, TN, TS, GIC, GIIC, ETA, EIP, VISC. Without strengths it does not damage."""
+    props = [T_ADH, coh["kn"], coh["ks"], coh.get("tn", 1e4), coh.get("ts", 1e4), coh.get("gic", 1e6),
+             coh.get("giic", 1e6), COH_ETA, COH_EIP, coh.get("visc", 0.0)]
+    return ["*MATERIAL, NAME=ABAQUSNL_COH", "*USER MATERIAL, CONSTANTS=10",
+            ", ".join(f"{v:.10g}" for v in props[:8]), ", ".join(f"{v:.10g}" for v in props[8:]),
+            "*DEPVAR", "4", "*DENSITY", f"{RHO_ADH}"]
+
+
 def deck(m: dict, kind: str, v0: float = 0.0, d_max: float = 0.0, t_end: float = 0.0,
          dt: float = 0.0, e_adh: float = E_ADH, frd_every: int = 5, ball: str = "rigid",
-         k_pen: float = K_PEN, direct: bool = False) -> str:
+         k_pen: float = K_PEN, direct: bool = False, coh: dict | None = None) -> str:
     """kind: 'static' (ball pushed down by d_max) or 'drop' (initial velocity v0).
     ball: 'rigid' (rigid body + point mass at the centre) or 'heavy' (the patch is an
     elastic block 100 x stiffer than steel whose density gives it the quarter ball's mass)."""
@@ -222,11 +234,11 @@ def deck(m: dict, kind: str, v0: float = 0.0, d_max: float = 0.0, t_end: float =
     o += ["*SURFACE, NAME=SGLASS, TYPE=ELEMENT"] + [f"{e}, S2" for e in m["slave"]]
     o += ["*SURFACE, NAME=SBALL, TYPE=ELEMENT"] + [f"{na + ng + k + 1}, S1" for k in range(len(m["ball"]))]
     o += ["*MATERIAL, NAME=GLASS", "*ELASTIC", f"{E_G}, {NU_G}", "*DENSITY", f"{RHO_G}",
-          *adhesive_material(e_adh),
+          *(cohesive_material(coh) if coh else adhesive_material(e_adh)),
           "*MATERIAL, NAME=BALL", "*ELASTIC", f"{E_HEAVY if heavy else 210000.0}, 0.3",
           "*DENSITY", f"{M_BALL / 4 / (PATCH * PATCH * PATCH_T) if heavy else 1e-12:.10g}",
           "*SOLID SECTION, ELSET=EGLASS, MATERIAL=GLASS",
-          "*SOLID SECTION, ELSET=EADH, MATERIAL=ADHESIVE",
+          f"*SOLID SECTION, ELSET=EADH, MATERIAL={'ABAQUSNL_COH' if coh else 'ADHESIVE'}",
           "*SOLID SECTION, ELSET=EBALL, MATERIAL=BALL"]
     if not heavy:
         o += ["*MASS, ELSET=EMASS", f"{M_BALL / 4:.10g}",
@@ -482,6 +494,8 @@ def report() -> None:
         study(statics[MAIN], drops)
     if (RUN / "abaqus" / "exp_drop30cm_SC8R_history.csv").exists():
         abaqus_compare(drops)
+    if MAIN in statics and (RUN / f"static_{COH_CAL}.inp").exists():
+        cohesive_calibration(statics[MAIN])
 
 
 def _save(path: Path, cols: dict) -> None:
@@ -778,6 +792,67 @@ def abaqus_compare(drops: dict) -> None:
     print(f"Plot: {RUN / 'cover_glass_abaqus.png'}")
 
 
+# Step 3.4, sub-step 3: the cohesive layer's stiffness (Kn, Ks) calibrated so the glass responds
+# as with the Neo-Hookean adhesive band; candidates are static runs with --coh KN KS.
+COH_KN, COH_KS = 212.0, 20.0
+COH_CAL = f"C3D8I_n1_coh{COH_KN:g}x{COH_KS:g}"
+
+
+def cohesive_calibration(st_ref: dict) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    cands = sorted(RUN.glob("static_C3D8I_n1_coh*x*.inp"))
+    cands = [j for j in cands if re.fullmatch(r"static_C3D8I_n1_coh[\d.]+x[\d.]+", j.stem)]
+    d = np.linspace(0.1, 3.0, 59)
+    Fr = np.interp(d, st_ref["d_ball"], st_ref["F"])
+    Sr = np.interp(d, st_ref["d_ball"], st_ref["s_cen"])
+    fig, ax = plt.subplots(1, 3, figsize=(15, 4.3))
+    ax[0].plot(st_ref["d_ball"], st_ref["F"], color="0.6", lw=3, label="Neo-Hookean adhesive (steps 3.2-3.3)")
+    rows = []
+    for j in cands:
+        kn, ks = map(float, re.match(r"static_C3D8I_n1_coh([\d.]+)x([\d.]+)", j.stem).groups())
+        st = static_curves(j)
+        F = np.interp(d, st["d_ball"], st["F"])
+        S = np.interp(d, st["d_ball"], st["s_cen"])
+        best = j.stem == f"static_{COH_CAL}"
+        kw = dict(lw=2.0 if best else 0.9, color="k" if best else None, ls="-" if best else "--")
+        lab = f"cohesive, Kn = {kn:g}, Ks = {ks:g}" + (" (chosen)" if best else "")
+        if best:
+            ax[0].plot(st["d_ball"], st["F"], **kw, label=lab)
+        ax[1].plot(d, 100 * (F / Fr - 1), **kw, label=lab)
+        ax[2].plot(d, 100 * (S / Sr - 1), **kw, label=lab)
+        rows.append({"KN": kn, "KS": ks, **{f"F_err_pct_d{x:g}": 100 * (np.interp(x, d, F) / np.interp(x, d, Fr) - 1)
+                                            for x in (0.5, 1.0, 2.0, 2.5)},
+                     **{f"s_err_pct_d{x:g}": 100 * (np.interp(x, d, S) / np.interp(x, d, Sr) - 1)
+                        for x in (0.5, 1.0, 2.0, 2.5)}})
+    ax[0].set_xlim(0, 3)
+    ax[0].set_ylim(0, 300)
+    ax[0].set_title("Static force-travel", fontsize=9.5)
+    ax[0].set_xlabel("ball travel (mm)")
+    ax[0].set_ylabel("contact force (N)")
+    for a, t in ((ax[1], "Force: cohesive layer vs Neo-Hookean (%)"),
+                 (ax[2], "Back-face centre stress: cohesive vs Neo-Hookean (%)")):
+        a.axhline(0, color="0.5", lw=0.6)
+        a.axvspan(0, 2.47, color="0.93", zorder=0)
+        a.set_title(t, fontsize=9.5)
+        a.set_xlabel("ball travel (mm); shaded: reached by drops up to 50 cm")
+        a.set_ylim(-16, 16)
+    for a in ax:
+        a.grid(alpha=0.3)
+    ax[0].legend(fontsize=7)
+    h, lab = ax[1].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=4, fontsize=7.5, frameon=False)
+    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.savefig(RUN / "cohesive_calibration.png", dpi=140)
+    plt.close(fig)
+    with open(RUN / "cohesive_calibration.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    print(f"Plot: {RUN / 'cohesive_calibration.png'}")
+
+
 # ----------------------------------------------------------------------------- driver
 
 def write_abaqus(heights: list[float], t_end: float) -> None:
@@ -810,6 +885,11 @@ def main() -> None:
     ap.add_argument("--band-elements", type=int, default=None, help="elements across the 2 mm adhesive band")
     ap.add_argument("--e-adh", type=float, default=E_ADH, help="adhesive small-strain modulus, MPa")
     ap.add_argument("--band-width", type=float, default=W_ADH, help="adhesive band width, mm")
+    ap.add_argument("--coh", type=float, nargs=2, metavar=("KN", "KS"), default=None,
+                    help="adhesive band as a cohesive layer (step 3.4) with these stiffnesses, N/mm^3")
+    ap.add_argument("--coh-strength", type=float, nargs=2, metavar=("TN", "TS"), default=None)
+    ap.add_argument("--coh-energy", type=float, nargs=2, metavar=("GIC", "GIIC"), default=None)
+    ap.add_argument("--coh-visc", type=float, default=0.0, help="viscous regularization time, s")
     ap.add_argument("--d-max", type=float, default=6.0, help="static ball travel, mm")
     ap.add_argument("--dt", type=float, default=5e-6)
     ap.add_argument("--t-end", type=float, default=6e-3)
@@ -841,11 +921,25 @@ def main() -> None:
         tag += f"_E{args.e_adh:g}"
     if args.band_width != W_ADH:
         tag += f"_w{args.band_width:g}"
+    coh, exe = None, "ccx"
+    if args.coh:
+        coh = {"kn": args.coh[0], "ks": args.coh[1], "visc": args.coh_visc}
+        m["etype_adh"] = "C3D8"            # one layer of plain bricks carries the cohesive law
+        tag += f"_coh{args.coh[0]:g}x{args.coh[1]:g}"
+        if args.coh_strength:
+            coh.update(tn=args.coh_strength[0], ts=args.coh_strength[1])
+            tag += f"_t{args.coh_strength[0]:g}x{args.coh_strength[1]:g}"
+        if args.coh_energy:
+            coh.update(gic=args.coh_energy[0], giic=args.coh_energy[1])
+            tag += f"_g{args.coh_energy[0]:g}x{args.coh_energy[1]:g}"
+        if args.coh_visc:
+            tag += f"_v{args.coh_visc:g}"
+        exe = str(COH_EXE)
     if args.static:
         job = RUN / f"static_{tag}.inp"
         if not args.report_only:
-            job.write_text(deck(m, "static", d_max=args.d_max, e_adh=args.e_adh))
-            run_ccx(job, vtu=False)
+            job.write_text(deck(m, "static", d_max=args.d_max, e_adh=args.e_adh, coh=coh))
+            run_ccx(job, ccx=exe, vtu=False)
         h = histories(job)
         for k in range(1, len(h["t"]), max(1, len(h["t"]) // 12)):
             print(f"  d = {h['d_ball'][k]:.3f} mm  F = {h['F'][k]:8.3f} N  w_back = {h['w_back'][k]:.3f} mm")
@@ -854,8 +948,8 @@ def main() -> None:
         job = RUN / f"drop{hcm:g}cm_{tag}_{'dt' if args.direct else 'auto'}{args.dt * 1e6:g}us.inp"
         if not args.report_only:
             job.write_text(deck(m, "drop", v0=v0, dt=args.dt, t_end=args.t_end, ball=args.ball,
-                                k_pen=args.k_pen, direct=args.direct, e_adh=args.e_adh))
-            run_ccx(job, vtu=False)
+                                k_pen=args.k_pen, direct=args.direct, e_adh=args.e_adh, coh=coh))
+            run_ccx(job, ccx=exe, vtu=False)
         h = histories(job)
         k = int(np.argmax(h["F"]))
         print(f"  drop {hcm:g} cm (v0 = {v0 / 1000:.3f} m/s): F_max = {h['F'][k]:.2f} N at {h['t'][k] * 1e3:.3f} ms, "
