@@ -278,27 +278,33 @@ def ccx_peak_pressure(deck: Path, t_peak: float) -> dict[int, float]:
 
 
 def abaqus_std_history(dat_path: Path, case: dict) -> tuple[np.ndarray, np.ndarray, dict[int, float]]:
-    """CFN history (normal contact force, full 360 deg) and the CPRESS table at peak force."""
+    """Contact force history (axial CFN2, full 360 deg) and the CPRESS table at peak force.
+
+    Each increment prints a header with "TOTAL TIME COMPLETED", a CFN table (CFNM, CFN1,
+    CFN2, CFN3 on one line, or "ALL VALUES IN THIS TABLE ARE ZERO") and a CPRESS table.
+    Abaqus writes numbers like "1335." (trailing point) and "3.4979E-03"."""
+    num = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?"
     text = dat_path.read_text(errors="replace")
-    t, F, tables = [0.0], [0.0], []
-    # each increment: a header with "TOTAL TIME COMPLETED", then the CFN and CPRESS tables
+    t, F, tables = [0.0], [0.0], [""]
     for chunk in re.split(r"INCREMENT\s+\d+\s+SUMMARY", text)[1:]:
-        tm = re.search(r"TOTAL TIME COMPLETED\s+(" + _NUM + ")", chunk)
-        cfn = re.search(r"CFN\w*\s*\n(?:.*\n){0,6}?.*?(" + _NUM + r")\s+(" + _NUM + r")\s*(?:" + _NUM + r")?\s*$", chunk, re.M)
+        tm = re.search(r"TOTAL TIME COMPLETED\s+(" + num + ")", chunk)
+        cfn = re.search(r"CFNM\s+CFN1\s+CFN2\s+CFN3\s*\n\s*NOTE\s*\n\s*\n(.*)\n", chunk)
         if not tm or not cfn:
             continue
+        vals = re.findall(num, cfn.group(1))
         t.append(float(tm.group(1).replace("D", "E")))
-        F.append(math.hypot(float(cfn.group(1).replace("D", "E")), float(cfn.group(2).replace("D", "E"))))
+        F.append(abs(float(vals[2].replace("D", "E"))) if len(vals) == 4 else 0.0)   # zero table
         tables.append(chunk)
     if len(t) < 3:
         raise ValueError(f"could not read CFN history from {dat_path}; send the .dat to update the parser")
-    k = int(np.argmax(F)) - 1
+    k = int(np.argmax(F))
     p = {}
-    num = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?"
-    for line in tables[k][tables[k].rindex("CPRESS"):].splitlines()[1:]:
-        mm = re.match(r"^\s*(\d+)\s+(?:[A-Z]{2}\s+)?(" + num + r")\s+(" + num + r")\s*$", line)
-        if mm:
-            p[int(mm.group(1))] = float(mm.group(2).replace("D", "E"))
+    tab = tables[k]
+    if "CPRESS" in tab:
+        for line in tab[tab.rindex("CPRESS"):].splitlines()[1:]:
+            mm = re.match(r"^\s*(\d+)\s+(?:[A-Z]{2}\s+)?(" + num + r")\s*$", line)
+            if mm:
+                p[int(mm.group(1))] = float(mm.group(2).replace("D", "E"))
     return np.array(t), np.array(F), p
 
 
@@ -321,7 +327,7 @@ def pressure_metrics(case: dict, F: float, cpress: dict[int, float], F_hist=None
         return {}
     hz.ESTAR, hz.R = ESTAR, R
     m = hz.metrics(case, F, cpress)
-    return {"p0_err": m["p0_err"], "a_err": m["a_err"], "p_rms_err": m["p_rms_err"]}
+    return {"p0_err": m["p0_err"], "a_err": m["a_err"], "p_rms_err": m["p_rms_err"], "_profile": m["profile"]}
 
 
 # --------------------------------------------------------------------------- driver
@@ -369,6 +375,8 @@ def main() -> None:
             w.writeheader()
             w.writerows(rows)
         make_plot(histories, args)
+        if args.collect_abaqus and any(k[0] != "ccx" for k in histories):
+            plot_abaqus_compare(histories)
     print(f"Results: {RUN_DIR / 'results.csv'}\nAbaqus decks: {len(abq_jobs)} -> {abq_dir}")
 
 
@@ -391,6 +399,7 @@ def run_case(rows, histories, abq_jobs, args, v_ms, ref, blk, etype, level, step
         if args.collect_abaqus and dat.exists():
             t, F, p = abaqus_std_history(dat, case)
             m = impact_metrics(t, F, v0, ref) | pressure_metrics(case, 0.0, p, F)
+            PROFILES[("abaqus_std", tag)] = m.pop("_profile", None)
             rows.append({**base, "solver": "abaqus_std", **m})
             histories[("abaqus_std", tag)] = (t, F)
         hist = abq_dir_path() / f"exp_{exp_tag}_history.csv"
@@ -412,6 +421,7 @@ def run_case(rows, histories, abq_jobs, args, v_ms, ref, blk, etype, level, step
         return
     m = impact_metrics(t, F, v0, ref)
     m |= pressure_metrics(case, m["F_m"], ccx_peak_pressure(deck, m["t_peak"]))
+    PROFILES[("ccx", tag)] = m.pop("_profile", None)
     rows.append({**base, "solver": "ccx", **m})
     histories[("ccx", tag)] = (t, F)
     np.savetxt(deck.with_name(f"{tag}_force.csv"), np.column_stack([t, F]), delimiter=",",
@@ -419,6 +429,54 @@ def run_case(rows, histories, abq_jobs, args, v_ms, ref, blk, etype, level, step
     print(f"  ccx {etype:5s} n={level} steps={steps:4d} block={blk:g}R  F_m {m['F_err']:+.2%}  "
           f"t_c {m['tc_err']:+.2%}  e={m['restitution']:.4f}  "
           f"at peak: a {m['a_err']:+.2%}, p0 {m['p0_err']:+.2%}", flush=True)
+
+
+PROFILES: dict = {}      # (solver, tag) -> contact pressure at peak force, [(r / a_Hertz, p / p0_Hertz)]
+
+
+def plot_abaqus_compare(histories: dict) -> None:
+    """Force histories per mesh (Hertz, CalculiX, Abaqus/Standard, Abaqus/Explicit CAX4R on the
+    CAX4 mesh) and the contact pressure at peak force on the quadratic mesh."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    ref_t, ref_F = hertz_history(1000.0)
+    meshes = [("v1_b4_CAX8_n1_s200", "CAX8, level 1"), ("v1_b4_CAX4_n1_s200", "CAX4, level 1"),
+              ("v1_b4_CAX4_n2_s200", "CAX4, level 2")]
+    sty = {"ccx": ("k", "-", "CalculiX"), "abaqus_std": ("C0", "--", "Abaqus/Standard"),
+           "abaqus_exp": ("C3", ":", "Abaqus/Explicit, CAX4R")}
+    fig, ax = plt.subplots(1, 4, figsize=(17, 4.2))
+    for a, (tag, title) in zip(ax[:3], meshes):
+        a.plot(ref_t * 1e6, ref_F, color="0.6", lw=3, label="Hertz (quasi-static)")
+        for solver, (c, ls, lab) in sty.items():
+            key = (solver, tag.replace("CAX4_", "CAX4R_") if solver == "abaqus_exp" else tag)
+            if key in histories:
+                t, F = histories[key]
+                a.plot(t * 1e6, F, ls, color=c, lw=1.4, label=f"{lab}: {F.max():.0f} N")
+        a.set_title(f"1 m/s, {title}", fontsize=9.5)
+        a.set_xlabel("time (us)")
+        a.set_ylabel("contact force (N)")
+        a.set_xlim(0, 100)
+        a.legend(fontsize=7.5, loc="lower center")
+        a.grid(alpha=0.3)
+    a = ax[3]
+    r = np.linspace(0, 1, 200)
+    a.plot(r, np.sqrt(1 - r**2), color="0.6", lw=3, label="Hertz, at the same force")
+    for solver in ("ccx", "abaqus_std"):
+        prof = PROFILES.get((solver, meshes[0][0]))
+        if prof:
+            x, y = zip(*prof)
+            c, ls, lab = sty[solver]
+            a.plot(x, y, ls + "o", color=c, ms=4, lw=1.2, label=lab)
+    a.set_xlim(0, 1.4)
+    a.set_title("Contact pressure at peak force, CAX8, level 1", fontsize=9.5)
+    a.set_xlabel("r / a (Hertz)")
+    a.set_ylabel("p / p0 (Hertz)")
+    a.legend(fontsize=7.5)
+    a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(RUN_DIR / "hertz_impact_abaqus.png", dpi=140)
+    plt.close(fig)
 
 
 def abq_dir_path() -> Path:

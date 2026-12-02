@@ -11,7 +11,7 @@ Units: mm, tonne, s, N, MPa.
 
 | Step | Model | Reference | Status |
 |---|---|---|---|
-| 3.1 | Ball on a thick glass block, axisymmetric | Hertz impact theory (closed form) | CalculiX done; Abaqus decks ready |
+| 3.1 | Ball on a thick glass block, axisymmetric | Hertz impact theory (closed form) | Done: CalculiX, Abaqus/Standard and Explicit |
 | 3.2 | Ball on a 0.6 mm cover glass on an adhesive frame, quarter model | Infinite-plate impedance; quasi-static energy estimate; CalculiX vs Abaqus/Explicit | Done: CalculiX and Abaqus/Explicit |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Convergence; energy checks | CalculiX done |
 | 3.4 | Optional: adhesive debonding with cohesive elements | | Optional |
@@ -124,18 +124,61 @@ for the summary plot. CalculiX runs on one thread (see `verification/README.md`)
 five cases under the Learning Edition's 1,000-node cap to
 `runs/hertz_impact/abaqus/`:
 
-- `std_*`: Abaqus/Standard implicit dynamics, the same mesh, contact and time step
-  as CalculiX (CAX8 level 1, CAX4 levels 1 and 2); contact force (CFN) and
-  pressure (CPRESS) printed to the `.dat` file.
+- `std_*`: Abaqus/Standard implicit dynamics with the same mesh, contact stiffness
+  (1e8 MPa/mm) and time step as CalculiX, on true axisymmetric CAX8 and CAX4
+  elements; contact force and pressure printed to the `.dat` file.
 - `exp_*`: Abaqus/Explicit with CAX4R (Explicit has no CAX8 or CAX4) and its
-  default penalty contact; histories go to the `.odb`, so `run_all.bat` also runs
-  `abaqus python extract_odb.py` to write `*_history.csv` with the contact force
-  and energies (ALLKE, ALLIE, ALLAE, ALLWK, ETOTAL).
+  default penalty contact; `run_all.bat` also runs `abaqus python extract_odb.py`
+  for the force and energy histories. As in step 3.2, `*CONTACT PAIR` goes inside
+  the Explicit step and the history `*CONTACT OUTPUT` takes a `CPSET`.
 
-Copy the folder to the VM, run `run_all.bat`, copy back the `.dat` and
+![Hertz impact: CalculiX, Abaqus/Standard and Abaqus/Explicit](runs/hertz_impact/hertz_impact_abaqus.png)
+
+At 1 m/s, against Hertz (F_m = 1317 N, t_c = 91.8 us); contact radius and peak
+pressure at the measured peak force, against static Hertz at that force:
+
+| Mesh | Code | Peak force | Contact time | Rebound / v0 | Contact radius | Peak pressure |
+|---|---|---|---|---|---|---|
+| CAX8, level 1 (512 nodes) | CalculiX | +1.85% | -3.0% | 1.0000 | -15.9% | +63% |
+| | Abaqus/Standard | +1.50% | -1.0% | 0.9999 | +5.6% | -0.6% |
+| CAX4, level 1 (182 nodes) | CalculiX | +8.91% | -7.5% | 0.9973 | | |
+| | Abaqus/Standard | +7.34% | -5.5% | 0.9997 | | |
+| | Abaqus/Explicit, CAX4R | +1.11% | +1.0% | 0.9980 | | |
+| CAX4, level 2 (662 nodes) | CalculiX | +3.29% | -2.5% | 0.9974 | +2.4% | +7.8% |
+| | Abaqus/Standard | +2.94% | -2.5% | 0.9998 | +2.6% | +0.6% |
+| | Abaqus/Explicit, CAX4R | +0.22% | +1.0% | 0.9997 | | |
+
+The converged CalculiX result is +1.45% in peak force (quadratic, level 3); the
+contact time is resolved to 0.5%. On the coarse CAX4 mesh too few nodes are in
+contact to fit the pressure.
+
+- **Abaqus/Standard reproduces the CalculiX impact.** With the same mesh, time step
+  and contact stiffness, its peak force is 0.3 to 1.4% lower and its contact time
+  0 to 2% longer. On the quadratic level 1 mesh Abaqus gives 1,337.0 N, the value
+  CalculiX reaches only one level finer. Part of the difference is the element:
+  CalculiX runs a 5-degree wedge of 3D elements (see the pitfall above), Abaqus
+  true axisymmetric ones; the linear CalculiX wedge also loses 0.27% of the
+  rebound speed, where Abaqus loses at most 0.03%.
+- **The contact pressure is where the codes differ.** On the quadratic level 1 mesh
+  (4 elements across the contact radius) Abaqus is within 1% of the Hertz peak
+  pressure and follows the Hertz ellipse; CalculiX gives zero at the first two
+  nodes and 2.4 p0 at the third (figure, right), the same corner/midside
+  oscillation of quadratic surface-to-surface contact as in the static Hertz
+  benchmark (`verification/README.md`). The force, the integral of the pressure,
+  is not affected, and on the finer mesh the CalculiX profile settles (+5.9%).
+- **Abaqus/Explicit is closer to Hertz, but because it is softer, not more
+  accurate.** Its peak force is +1.1% and +0.2%, and its contact 1% *longer*,
+  where every implicit run is shorter. Its decks differ in two ways that both
+  soften the contact: reduced-integration CAX4R elements, and Explicit's default
+  penalty stiffness instead of 1e8 MPa/mm. That offsets the +1.5% stiffening of
+  the finite block that the implicit runs show. Its energy checks are clean:
+  artificial (hourglass) energy 0.47% and 0.11% of the impact energy, total
+  energy drift 0.001%, rebound 0.998 and 0.9997 v0.
+
+To rerun: copy the folder to the VM, run `run_all.bat`, copy back the `.dat` and
 `*_history.csv` files, then run `uv run hertz_impact.py --elements CAX8 CAX4
---levels 1 2 --collect-abaqus`. These readers are untested against real Abaqus
-output; if one fails, the error names the file to send.
+--levels 1 2 --collect-abaqus` (about 4 min), which writes `results.csv` (kept as
+`results_abaqus.csv`) and `hertz_impact_abaqus.png`.
 
 ## Step 3.2: ball drop on a cover glass (`cover_glass.py`)
 
