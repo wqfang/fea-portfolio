@@ -12,7 +12,7 @@ Units: mm, tonne, s, N, MPa.
 | Step | Model | Reference | Status |
 |---|---|---|---|
 | 3.1 | Ball on a thick glass block, axisymmetric | Hertz impact theory (closed form) | CalculiX done; Abaqus decks ready |
-| 3.2 | Ball on a 0.6 mm cover glass on an adhesive frame, quarter model | Infinite-plate impedance; quasi-static energy estimate; CalculiX vs Abaqus/Explicit | CalculiX done; Abaqus decks ready |
+| 3.2 | Ball on a 0.6 mm cover glass on an adhesive frame, quarter model | Infinite-plate impedance; quasi-static energy estimate; CalculiX vs Abaqus/Explicit | Done: CalculiX and Abaqus/Explicit |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Convergence; energy checks | CalculiX done |
 | 3.4 | Optional: adhesive debonding with cohesive elements | | Optional |
 
@@ -301,17 +301,68 @@ total (ball, glass and adhesive, kinetic plus strain) from the drop energy.
 
 ### Abaqus/Explicit cross-check
 
-`uv run cover_glass.py --abaqus 10 30 50 --t-end 4e-3` writes three decks to
-`runs/cover_glass/abaqus/`, each under the Learning Edition's 1,000-node cap
-(961 nodes): one layer of SC8R continuum shells for the glass (coarse level 0
-mesh, 0.4 mm at the centre), C3D8R Neo-Hookean adhesive, the ball patch as an R3D4 rigid
-body with the quarter mass at its reference node, and penalty contact. Copy the
-folder to the VM and run `run_all.bat`; it runs each job and
-`abaqus python extract_cover_glass.py`, which writes `<job>_history.csv`
-(contact force, ball displacement and velocity, back-centre deflection,
-energies) and `<job>_stress.csv` (back-face maximum principal stress per frame).
-Copy those back for the comparison. The extraction script is untested against
-real Abaqus output; if it fails, the error names the file to send.
+**Model.** `uv run cover_glass.py --abaqus 10 30 50 --t-end 4e-3` writes three
+decks to `runs/cover_glass/abaqus/`, each under the Learning Edition's 1,000-node
+cap (961 nodes): one layer of SC8R continuum shells for the glass on the coarse
+level 0 mesh (0.4 mm at the centre), C3D8R Neo-Hookean adhesive, the ball patch as
+an R3D4 rigid body with the quarter mass at its reference node, and penalty
+contact. `run_all.bat` runs each job and `abaqus python extract_cover_glass.py`,
+which writes `<job>_history.csv` (contact force, ball and back-centre motion,
+energies every 2 us) and `<job>_stress.csv` (back-face maximum principal stress
+every 40 us). Two Explicit input rules had to be met: `*CONTACT PAIR` goes inside
+the step, and a history `*CONTACT OUTPUT` takes a `CPSET`, not `SLAVE`/`MASTER`.
+
+![CalculiX vs Abaqus/Explicit: contact force and back-face stress](runs/cover_glass/cover_glass_abaqus.png)
+
+Whole-ball force; stress at x = y = 0.2 mm on the back face, the centroid of
+Abaqus's centre element, where Abaqus reports it (see below). CalculiX level 0
+is the Abaqus mesh with one C3D8I layer through the glass.
+
+| Drop | Model | Peak force (N) | Max deflection (mm) | Peak sigma_1 at (0.2, 0.2) mm (MPa) | Contact time (ms) | Rebound | Energy |
+|---|---|---|---|---|---|---|---|
+| 10 cm | CalculiX, level 1 | 72.4 | 1.280 | 484 | 2.93 | 0.971 v0 | drift 0.49% |
+| | CalculiX, level 0 | 70.4 | 1.274 | 434 | 2.90 | 0.979 v0 | drift 0.41% |
+| | **Abaqus/Explicit, level 0** | **69.3** | **1.279** | **470** | **2.95** | **0.969 v0** | artificial 2.6%, drift 0.15% |
+| 30 cm | CalculiX, level 1 | 146.6 | 1.998 | 896 | 2.66 | 0.971 v0 | drift 0.46% |
+| | CalculiX, level 0 | 152.8 | 1.991 | 811 | 2.54 | 0.971 v0 | drift 0.45% |
+| | **Abaqus/Explicit, level 0** | **146.4** | **1.996** | **859** | **2.66** | **0.968 v0** | artificial 2.8%, drift 0.12% |
+| 50 cm | CalculiX, level 1 | 213.7 | 2.427 | 1,225 | 2.28 | 0.963 v0 | drift 0.41% |
+| | CalculiX, level 0 | 211.2 | 2.419 | 1,060 | 2.49 | 0.973 v0 | drift 0.49% |
+| | **Abaqus/Explicit, level 0** | **207.7** | **2.423** | **1,145** | **2.51** | **0.961 v0** | artificial 3.0%, drift 0.13% |
+
+Energies are in percent of the impact energy; "artificial" is Abaqus's ALLAE, the
+hourglass control energy of the reduced-integration elements.
+
+- **The two codes give the same impact.** The force histories overlay through the
+  whole contact; Abaqus's peak force is within 0.1 to 4.3% of CalculiX level 1,
+  the centre deflection within 0.2%, and the rebound speed within 0.003 v0.
+- **Compare stress at the same point.** Abaqus writes the stress of the centre
+  element at its one integration point, its centroid, 0.2 mm from the impact
+  point in x and y. The stress under the ball falls steeply (mechanism figure in
+  the drop results), so CalculiX's centre-node value (524, 971, 1,324 MPa) is
+  not comparable: it made Abaqus look 10 to 14% low. At the same point CalculiX
+  level 1 gives 484, 896 and 1,225 MPa, and Abaqus is **2.9, 4.1 and 6.5%
+  lower**. Part of that is the 40 us field output: read only every 40 us, the
+  CalculiX peak could come out as low as 461, 865 and 1,185 MPa. The rest is
+  Abaqus's coarse mesh.
+- **On the same coarse mesh, the continuum shell does better.** CalculiX with one
+  C3D8I layer on the Abaqus mesh reads 434, 811 and 1,060 MPa, 10 to 13% below
+  its level 1 result; Abaqus's SC8R on that mesh is 6 to 8% higher than that and
+  closer to the fine mesh. The node cap costs Abaqus 3 to 7% in peak stress, and
+  would cost a solid element about twice as much.
+- **Explicit's own checks pass**: artificial (hourglass) energy 2.6 to 3.0% of the
+  impact energy, total energy drift at most 0.15%.
+- **The one larger difference is a late re-contact.** At 50 cm the Abaqus contact
+  lasts 2.51 ms against 2.28 ms: after the main impact the ball touches the
+  vibrating glass once more at about 2.5 ms with a few newtons. CalculiX on the
+  same mesh does the same (2.49 ms); on the fine mesh it does not, so it depends
+  on the mesh, not on the solver.
+
+To rerun: copy `runs/cover_glass/abaqus/` to the VM, run `run_all.bat`, copy the
+`*_history.csv` and `*_stress.csv` files back, run the CalculiX level 0 drops
+(`uv run cover_glass.py --drop 10 30 50 --level 0 --dt 1e-5 --t-end 3.5e-3`, about
+15 min each) and `uv run cover_glass.py --report-only`, which writes
+`abaqus_compare.csv` and the plot.
 
 ### Viewing the results
 

@@ -480,6 +480,8 @@ def report() -> None:
         plot(statics, drops)
         plot_checks(statics, drops)
         study(statics[MAIN], drops)
+    if (RUN / "abaqus" / "exp_drop30cm_SC8R_history.csv").exists():
+        abaqus_compare(drops)
 
 
 def _save(path: Path, cols: dict) -> None:
@@ -670,6 +672,110 @@ def study(st_ref: dict, drops: dict) -> None:
     fig.savefig(RUN / "cover_glass_study.png", dpi=140)
     plt.close(fig)
     print(f"Plot: {RUN / 'cover_glass_study.png'}")
+
+
+# Abaqus/Explicit cross-check: SC8R glass on the coarse level 0 mesh (the Learning Edition's
+# node cap), rigid ball patch with a point mass. Abaqus writes the stress of the centre
+# element at its centroid, (0.2, 0.2) mm on the level 0 mesh, so CalculiX is read there too.
+ABQ_POINT = (0.2, 0.2)
+
+
+def point_stress(job: Path, x: float, y: float) -> tuple[np.ndarray, np.ndarray]:
+    """Back-face max principal stress at (x, y) per frd frame, bilinear between the nodes."""
+    nodes, _, res = read_frd(job.with_suffix(".frd"))
+    ts, vals = [0.0], [0.0]
+    for name, _, d, t in res:
+        if name != "STRESS":
+            continue
+        xs = np.unique(np.round([nodes[n][0] for n in d], 9))
+        ys = np.unique(np.round([nodes[n][1] for n in d], 9))
+        i = min(max(int(np.searchsorted(xs, x, side="right")) - 1, 0), len(xs) - 2)
+        j = min(max(int(np.searchsorted(ys, y, side="right")) - 1, 0), len(ys) - 2)
+        at = {(round(nodes[n][0], 9), round(nodes[n][1], 9)): n for n in d}
+        u, v = (x - xs[i]) / (xs[i + 1] - xs[i]), (y - ys[j]) / (ys[j + 1] - ys[j])
+        p1 = {}
+        for a, b in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)):
+            S = np.array(d[at[(xs[a], ys[b])]][:6])
+            T = np.array([[S[0], S[3], S[5]], [S[3], S[1], S[4]], [S[5], S[4], S[2]]])
+            p1[(a, b)] = np.linalg.eigvalsh(T)[-1]
+        vals.append((1 - u) * (1 - v) * p1[(i, j)] + u * (1 - v) * p1[(i + 1, j)]
+                    + (1 - u) * v * p1[(i, j + 1)] + u * v * p1[(i + 1, j + 1)])
+        ts.append(t)
+    return np.array(ts), np.array(vals)
+
+
+def abaqus_compare(drops: dict) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    rows, series = [], {}
+    for hcm in (10, 30, 50):
+        v0 = math.sqrt(2 * G * hcm * 10)
+        a = np.genfromtxt(RUN / "abaqus" / f"exp_drop{hcm}cm_SC8R_history.csv", delimiter=",", names=True)
+        st = np.genfromtxt(RUN / "abaqus" / f"exp_drop{hcm}cm_SC8R_stress.csv", delimiter=",", names=True)
+        F = 4 * a["contact_force_quarter"]
+        k = int(np.argmax(F))
+        on = np.nonzero(F > 1e-3 * F[k])[0]
+        series[(hcm, "abaqus")] = (a["time"], F, st["time"], st["max_principal_back_centre_element"])
+        rows.append({"drop_cm": hcm, "model": "Abaqus/Explicit, SC8R, level 0", "F_max": F[k],
+                     "t_F_max_ms": a["time"][k] * 1e3, "w_max": -a["back_centre_U3"].min(),
+                     "s_point_max": st["max_principal_back_centre_element"].max(),
+                     "t_contact_ms": a["time"][on[-1] + 1] * 1e3 if on[-1] + 1 < len(F) else np.nan,
+                     "rebound_v_over_v0": a["ball_V3"][-1] / v0,
+                     "artificial_energy_pct": 100 * a["ALLAE"].max() / a["ALLKE"][0],
+                     "energy_drift_pct": 100 * np.abs(a["ETOTAL"] - a["ETOTAL"][0]).max() / a["ALLKE"][0]})
+        for tag, lab in (("C3D8I_n1", "CalculiX, C3D8I, level 1"), ("C3D8I_n0", "CalculiX, C3D8I, level 0")):
+            name = f"drop{hcm}cm_{tag}_auto10us"
+            if name not in drops:
+                continue
+            sm, h, (ts, smax, scen) = drops[name]
+            tp, sp = point_stress(RUN / f"{name}.inp", *ABQ_POINT)
+            series[(hcm, tag)] = (h["t"], h["F"], tp, sp)
+            # s_point_40us_min_of_max: the stress read only at the Abaqus field times (every 40 us),
+            # worst phase: how much a 40 us output interval can under-read the peak
+            rows.append({"drop_cm": hcm, "model": lab, "F_max": sm["F_max"], "t_F_max_ms": sm["t_F_max_ms"],
+                         "w_max": sm["w_max"], "s_point_max": sp.max(), "s_centre_max": sm["s_back_centre_max"],
+                         "s_point_40us_min_of_max": min(np.interp(np.arange(off, tp[-1], 4e-5), tp, sp).max()
+                                                         for off in np.arange(0, 4e-5, 5e-6)),
+                         "t_contact_ms": sm["t_contact_ms"], "rebound_v_over_v0": sm["rebound_v_over_v0"],
+                         "energy_drift_pct": 100 * sm["energy_error_max"]})
+    with open(RUN / "abaqus_compare.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(dict.fromkeys(k for r in rows for k in r)), restval="")
+        w.writeheader()
+        w.writerows(rows)
+    print(f"CalculiX vs Abaqus/Explicit (stress at x, y = {ABQ_POINT} mm):")
+    for r in rows:
+        print(f"  {r['drop_cm']:2d} cm  {r['model']:31s} F {r['F_max']:6.1f} N at {r['t_F_max_ms']:.3f} ms  "
+              f"w {r['w_max']:.3f}  sigma_1 {r['s_point_max']:6.0f} MPa"
+              + (f" (centre node {r['s_centre_max']:.0f}, 40 us sampling >= {r['s_point_40us_min_of_max']:.0f})"
+                 if "s_centre_max" in r else "")
+              + f"  contact {r['t_contact_ms']:.2f} ms  rebound {r['rebound_v_over_v0']:.3f}"
+              + (f"  ALLAE {r['artificial_energy_pct']:.1f}%" if "artificial_energy_pct" in r else "")
+              + f"  drift {r['energy_drift_pct']:.2f}%")
+    fig, ax = plt.subplots(2, 3, figsize=(15, 7.5), sharex=True)
+    sty = {"C3D8I_n1": ("k", "-", "CalculiX, C3D8I, level 1"), "C3D8I_n0": ("0.55", "--", "CalculiX, C3D8I, level 0"),
+           "abaqus": ("C3", "-", "Abaqus/Explicit, SC8R, level 0")}
+    for col, hcm in enumerate((10, 30, 50)):
+        for tag, (c, ls, lab) in sty.items():
+            if (hcm, tag) not in series:
+                continue
+            t, F, tsig, sig = series[(hcm, tag)]
+            ax[0, col].plot(t * 1e3, F, ls, color=c, lw=1.0, label=lab)
+            mk = "o" if tag == "abaqus" else None
+            ax[1, col].plot(tsig * 1e3, sig, ls, color=c, lw=1.0, marker=mk, ms=3, label=lab)
+        ax[0, col].set_title(f"{hcm} cm drop: contact force", fontsize=9.5)
+        ax[1, col].set_title(f"{hcm} cm: back-face sigma_1 at x = y = 0.2 mm", fontsize=9.5)
+        ax[0, col].set_ylabel("contact force (N)")
+        ax[1, col].set_ylabel("max principal stress (MPa)")
+        ax[1, col].set_xlabel("time (ms)")
+        for a_ in ax[:, col]:
+            a_.grid(alpha=0.3)
+            a_.set_xlim(0, 3.2)
+    ax[0, 0].legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(RUN / "cover_glass_abaqus.png", dpi=140)
+    plt.close(fig)
+    print(f"Plot: {RUN / 'cover_glass_abaqus.png'}")
 
 
 # ----------------------------------------------------------------------------- driver

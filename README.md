@@ -19,7 +19,7 @@ Three principles shape the work:
 |---|---|---|---|---|
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
-| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: CalculiX done (Hertz impact verified, cover-glass drop and studies); Abaqus/Explicit cross-check pending |
+| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: cover-glass drop and studies done in CalculiX, cross-checked in Abaqus/Explicit; step 3.1 Abaqus comparison pending |
 | 4 | Automated design of experiments (DOE) + machine-learning surrogate | Parametric contact or bending | ccx + Python | Planned |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
 
@@ -125,7 +125,7 @@ CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
 | Step | Model | Status |
 |---|---|---|
 | 3.1 | 20 mm steel ball on a thick glass block, axisymmetric, against Hertz impact theory | CalculiX done: peak force +1.5%, contact time -1%, rebound speed = impact speed; Abaqus decks ready |
-| 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | CalculiX done: 10 to 50 cm drops, 524 to 1,324 MPa peak back-face stress, 17 to 20% above the quasi-static estimate; Abaqus/Explicit decks ready |
+| 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | Done: 10 to 50 cm drops, 524 to 1,324 MPa peak back-face stress, 17 to 20% above the quasi-static estimate; Abaqus/Explicit agrees (force within 4.3%, stress at the same point within 3 to 7%) |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | CalculiX done: a 100x stiffer adhesive raises the peak stress 32%, a 4x wider band 17%; the drop is 14 to 27% above the quasi-static estimate in every case |
 | 3.4 | Optional: adhesive debonding with cohesive elements | Optional |
 
