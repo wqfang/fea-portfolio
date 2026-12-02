@@ -1,0 +1,100 @@
+1
+
+   Abaqus Learning Edition 2026                                  Date 02-Dec-2026   Time 13:59:29
+   
+
+
+
+     PROCESSING PART, INSTANCE, AND ASSEMBLY INFORMATION
+   *******************************************************
+
+
+     END PROCESSING PART, INSTANCE, AND ASSEMBLY INFORMATION
+   ***********************************************************
+
+
+
+
+     OPTIONS BEING PROCESSED
+   ***************************
+
+
+  *heading
+          cover glass drop, Abaqus/Explicit, SC8R glass, v0 = 1400.71 mm/s                                                                                                                                                                                                                                                                                                                                                                                                                                                                
+  *material, name=GLASS
+  *elastic
+  *density
+  *material, name=ADHESIVE
+  *hyperelastic, neohooke
+  *density
+  *mass, elset=EMASS
+  *solidsection, elset=EADH, material=ADHESIVE
+  *shellsection, elset=EGLASS, material=GLASS
+  *solidsection, elset=EADH, material=ADHESIVE
+  *shellsection, elset=EGLASS, material=GLASS
+  *mass, elset=EMASS
+  *rigidbody, refnode=2001, elset=EBALL
+  *rigidbody, refnode=2001, elset=EBALL
+  *rigidbody, refnode=2001, elset=EBALL
+  *rigidbody, refnode=2001, elset=EBALL
+  *surface, name=SGLASS, type=ELEMENT
+  *surface, name=SBALL, type=ELEMENT
+  *surface, name=SGLASS, type=ELEMENT
+  *surface, name=SBALL, type=ELEMENT
+  *rigidbody, refnode=2001, elset=EBALL
+  *surfaceinteraction, name=FRICTIONLESS
+  *rigidbody, refnode=2001, elset=EBALL
+  *rigidbody, refnode=2001, elset=EBALL
+  *boundary
+  *solidsection, elset=EADH, material=ADHESIVE
+  *rigidbody, refnode=2001, elset=EBALL
+  *initialconditions, type=VELOCITY
+  *initialconditions, type=VELOCITY
+  *elementoutput, elset=EGLASS
+  *output, history, timeinterval=2e-06
+  *output, field, timeinterval=4e-05
+  *step, nlgeom=YES, name=Step-1
+  *energyoutput
+  *step, nlgeom=YES, name=Step-1
+  *dynamic, explicit
+  *output, history, timeinterval=2e-06
+  *nodeoutput, nset=NREF
+  *nodeoutput, nset=NCB
+  *contactoutput, cpset=CPBALL
+  *energyoutput
+  *output, field, timeinterval=4e-05
+  *nodeoutput
+  *elementoutput, elset=EGLASS
+  *endstep
+  *surfaceinteraction, name=FRICTIONLESS
+  *boundary
+  *surface, name=SGLASS, type=ELEMENT
+  *surface, name=SBALL, type=ELEMENT
+  *step, nlgeom=YES, name=Step-1
+  *dynamic, explicit
+  *contactpair, interaction=FRICTIONLESS, mechanicalconstraint=PENALTY, cpset=CPBALL
+  *endstep
+
+
+
+                            P R O B L E M   S I Z E
+
+
+          NUMBER OF ELEMENTS IS                                   482
+          NUMBER OF NODES IS                                      961
+          NUMBER OF NODES DEFINED BY THE USER                     961
+          TOTAL NUMBER OF VARIABLES IN THE MODEL                 2886
+          (DEGREES OF FREEDOM PLUS MAX NO. OF ANY LAGRANGE MULTIPLIER
+           VARIABLES. INCLUDE *PRINT,SOLVE=YES TO GET THE ACTUAL NUMBER.)
+
+
+
+                              END OF USER INPUT PROCESSING
+
+
+
+     JOB TIME SUMMARY
+       USER TIME (SEC)      =     0.10    
+       SYSTEM TIME (SEC)    =      0.0    
+       TOTAL CPU TIME (SEC) =     0.10    
+       WALLCLOCK TIME (SEC) =            0
