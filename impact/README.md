@@ -14,7 +14,7 @@ Units: mm, tonne, s, N, MPa.
 | 3.1 | Ball on a thick glass block, axisymmetric | Hertz impact theory (closed form) | Done: CalculiX, Abaqus/Standard and Explicit |
 | 3.2 | Ball on a 0.6 mm cover glass on an adhesive frame, quarter model | Infinite-plate impedance; quasi-static energy estimate; CalculiX vs Abaqus/Explicit | Done: CalculiX and Abaqus/Explicit |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Convergence; energy checks | CalculiX done |
-| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer | DCB against beam theory; CalculiX cohesive UMAT vs Abaqus cohesive elements | In progress: cohesive UMAT verified |
+| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer | DCB against LEFM; calibration to the Neo-Hookean adhesive; energy balance | Done (CalculiX) |
 
 ## Step 3.1: Hertz impact on a glass block (`hertz_impact.py`)
 
@@ -532,7 +532,7 @@ uv run mesh_check.py                                          # stiffness table 
 uv run cover_glass.py --report-only                           # results.csv, study.csv, plots
 ```
 
-## Step 3.4: adhesive debonding (in progress)
+## Step 3.4: adhesive debonding
 
 **Question.** At what drop height does the glass start to peel off the frame, and how
 does that depend on the adhesive's strength? In the step 3.2 drops the glass pivots on
@@ -558,7 +558,7 @@ mixed-mode energy, no damage in compression):
 | 1 | Cohesive UMAT: material point and single element against an independent implementation | Done |
 | 2 | Double cantilever beam (mode I): force-opening curve and crack growth against beam theory and LEFM | Done |
 | 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Done: Kn = 212, Ks = 20 N/mm^3 |
-| 4 | Drop with debonding: damage along the band, drop height at damage initiation and at first separation, for a range of strengths | Next |
+| 4 | Drop with debonding: damage along the band, drop height at damage initiation and at first separation, for a range of strengths | Done |
 
 ### Double cantilever beam (`dcb.py`)
 
@@ -676,4 +676,76 @@ candidate pairs, against the Neo-Hookean push:
 uv run cover_glass.py --static --d-max 3 --coh 212 20           # and the other pairs
 uv run cover_glass.py --drop 30 --dt 1e-5 --t-end 1.6e-3 --coh 212 20
 uv run cover_glass.py --report-only                             # cohesive_calibration.png / .csv
+```
+
+### Drops with debonding
+
+**Demand first.** The 10, 30 and 50 cm drops with the calibrated layer and no damage
+print the tractions in every element of the band at every increment (`*EL PRINT`
+of S and SDV on the band). Until damage starts, a drop with damage is the same
+drop, so the largest traction is the strength below which the bond starts to
+fail:
+
+| Drop | Peak peel (normal) traction | At | Peak shear traction | Strength to avoid damage, TS = TN |
+|---|---|---|---|---|
+| 10 cm | 4.94 MPa | 1.38 ms | 0.24 MPa | 4.95 MPa |
+| 30 cm | 8.13 MPa | 1.36 ms | 0.72 MPa | 8.16 MPa |
+| 50 cm | 10.01 MPa | 1.27 ms | 1.14 MPa | 10.07 MPa |
+
+- **The bond is peeled, not sheared.** The glass pivots on the band: the outer half
+  is pulled open, the inner half squeezed (no damage in compression), and the shear
+  stays below 12% of the peel.
+- **The peel peaks at the middle of the long side**, on the outer half of the band,
+  and falls to half about 30 to 40 mm along it; the short sides see less than half
+  (1.7 to 4.9 MPa), the corners almost nothing.
+- **The peel peaks at the largest deflection**, about 0.15 ms after the contact
+  force, and at 50 cm it is 11% above the static push to the same travel.
+
+**Then eight drops with damage**, strengths around those thresholds (TN = TS, the
+illustrative assumption), fracture energies GIC = 0.5 and GIIC = 1.0 N/mm (a tough,
+tape-like bond), the calibrated stiffness, to 3.5 ms:
+
+![Drops with debonding: demand against strength, damage along the band, force and stress](runs/cover_glass/debonding.png)
+
+| Drop | TN = TS | Damage starts | Largest damage | Damaged from the middle of the long / short side | Peak force (bonded) | Peak back-face stress (bonded) |
+|---|---|---|---|---|---|---|
+| 10 cm | 2.5 MPa | 0.55 ms | 0.67 | 39 / 0 mm | 71.3 N (72.7) | 515 MPa (524) |
+| 10 cm | 5 MPa | none | 0 | | 72.7 N (72.7) | 524 MPa (524) |
+| 30 cm | 2.5 MPa | 0.29 ms | 0.88 | 57 / 16 mm | 130.0 N (146.7) | 874 MPa (971) |
+| 30 cm | 5 MPa | 0.59 ms | 0.67 | 36 / 0 mm | 136.9 N (146.7) | 917 MPa (971) |
+| 30 cm | 8 MPa | 1.33 ms | 0.09 | 8 / 0 mm | 146.7 N (146.7) | 971 MPa (971) |
+| 50 cm | 2.5 MPa | 0.25 ms | 0.93 | 63 / 22 mm | 179.3 N (213.5) | 1,151 MPa (1,324) |
+| 50 cm | 5 MPa | 0.53 ms | 0.85 | 45 / 0 mm | 194.1 N (213.5) | 1,226 MPa (1,324) |
+| 50 cm | 8 MPa | 0.85 ms | 0.74 | 27 / 0 mm | 201.0 N (213.5) | 1,259 MPa (1,324) |
+
+The energy balance closes within 0.5% in every run (CalculiX's `ELSE` of the UMAT
+includes the energy the damage dissipates).
+
+- **The demand map predicts initiation.** At 10 cm the 5 MPa bond, just above the
+  4.95 MPa demand, stays intact; at 30 cm the 8 MPa bond, just below the 8.16 MPa
+  demand, is touched (D = 0.09) late, at the peak deflection. Weaker bonds start
+  early, at 0.25 to 0.6 ms, while the force is still rising.
+- **No bond separates fully in one drop**, even the 2.5 MPa one at 50 cm, which ends
+  93% damaged over 63 mm of each long side and 68% at the middle of the short side.
+  With GIC = 0.5 N/mm the band can absorb the energy without opening a crack; a
+  second drop would start from that damage.
+- **Debonding protects the glass.** A damaged band is a softer support, so the glass
+  deflects more and is less curved under the ball: at 50 cm the peak back-face stress
+  falls from 1,324 MPa (bonded) to 1,259, 1,226 and 1,151 MPa for 8, 5 and 2.5 MPa
+  bonds, by up to 13%. The design trade-off is between the bond, which a weak
+  adhesive gives up, and the glass, which a strong adhesive loads harder.
+
+**Limits.** The strengths, the TS = TN assumption and the fracture energies are
+illustrative, not data for a product; adhesives are also rate-dependent, and much
+stronger at impact rates than in a slow test. Nothing supports the glass inside the
+band: a display stack would limit its rotation at the edge, so the peel here is an
+upper bound. The band is one element thick and two wide, the damage has not been
+checked for mesh convergence across the band width, and only single drops are
+simulated.
+
+```bash
+uv run cover_glass.py --drop 10 --dt 1e-5 --t-end 3.2e-3 --coh 212 20              # demand (no damage), also 30, 50
+uv run cover_glass.py --drop 30 --dt 1e-5 --t-end 3.5e-3 --coh 212 20 \
+    --coh-strength 5 5 --coh-energy 0.5 1.0                                       # with damage
+uv run cover_glass.py --report-only                                               # debonding.csv, debonding.png
 ```

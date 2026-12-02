@@ -268,6 +268,8 @@ def deck(m: dict, kind: str, v0: float = 0.0, d_max: float = 0.0, t_end: float =
         o += ["*EL PRINT, ELSET=EGLASS, TOTALS=ONLY, FREQUENCY=1", "ELSE, ELKE",
               "*EL PRINT, ELSET=EADH, TOTALS=ONLY, FREQUENCY=1", "ELSE, ELKE",
               "*EL PRINT, ELSET=EBALL, TOTALS=ONLY, FREQUENCY=1", "ELSE, ELKE"]
+    if coh:   # tractions and damage in the cohesive layer, every increment
+        o += ["*EL PRINT, ELSET=EADH, FREQUENCY=1", "S, SDV"]
     o += ["*END STEP", ""]
     return "\n".join(o)
 
@@ -496,6 +498,8 @@ def report() -> None:
         abaqus_compare(drops)
     if MAIN in statics and (RUN / f"static_{COH_CAL}.inp").exists():
         cohesive_calibration(statics[MAIN])
+    if list(RUN.glob(f"drop*cm_{COH_CAL}_t*_auto10us.inp")):
+        debonding(drops)
 
 
 def _save(path: Path, cols: dict) -> None:
@@ -596,7 +600,7 @@ def plot_checks(statics: dict, drops: dict) -> None:
     a.grid(alpha=0.3)
     for a, hcm in zip(ax[1:], (10, 50)):
         for name, (sm, h, _) in drops.items():
-            if name.startswith(f"drop{hcm}cm_{MAIN}_") and ("_auto" in name or "_dt" in name):
+            if name in (f"drop{hcm}cm_{MAIN}_auto10us", f"drop{hcm}cm_{MAIN}_dt5us"):
                 lab = "fixed 5 us" if "_dt5us" in name else "automatic, max 10 us"
                 a.plot(h["t"] * 1e3, h["F"], "-" if "auto" in name else "--", lw=1.0, label=lab)
         a.set_title(f"{hcm} cm drop: contact force, time incrementation", fontsize=9)
@@ -798,6 +802,45 @@ COH_KN, COH_KS = 212.0, 20.0
 COH_CAL = f"C3D8I_n1_coh{COH_KN:g}x{COH_KS:g}"
 
 
+def band_output(job: Path, m: dict) -> dict:
+    """Cohesive-layer output per increment (rows: elements of EADH; each value the largest over
+    the element's integration points): normal traction t_n = S33, shear traction
+    t_s = sqrt(S13^2 + S23^2), damage D and the largest initiation index QUADS so far."""
+    dat = job.with_suffix(".dat").read_text()
+    na = len(m["adh"])
+    xy = np.array([np.mean([m["xyz"][n][:2] for n in c], axis=0) for c in m["adh"]])
+    out = {"t": [], "tn": [], "ts": [], "D": [], "Q": [], "xy": xy}
+    blocks = re.split(r"\n (stresses|internal state variables) \(elem, integ\.pnt\.,[^)]*\) for set EADH and time\s+", dat)
+    for kind, body in zip(blocks[1::2], blocks[2::2]):
+        lines = body.splitlines()
+        t = float(lines[0].split()[0])
+        vals = np.full((na, 4), -np.inf)
+        for ln in lines[2:]:
+            v = ln.split()
+            if len(v) < 6 or not v[0].isdigit():
+                break
+            e = int(v[0]) - 1
+            if e >= na:
+                continue
+            x = [float(q) for q in v[2:]]
+            if kind == "stresses":
+                vals[e, 0] = max(vals[e, 0], x[2])
+                vals[e, 1] = max(vals[e, 1], math.hypot(x[4], x[5]))
+            else:
+                vals[e, 2] = max(vals[e, 2], x[0])
+                vals[e, 3] = max(vals[e, 3], x[2])
+        if kind == "stresses":
+            out["t"].append(t)
+            out["tn"].append(vals[:, 0])
+            out["ts"].append(vals[:, 1])
+        else:
+            out["D"].append(vals[:, 2])
+            out["Q"].append(vals[:, 3])
+    for k in ("t", "tn", "ts", "D", "Q"):
+        out[k] = np.array(out[k])
+    return out
+
+
 def cohesive_calibration(st_ref: dict) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -851,6 +894,121 @@ def cohesive_calibration(st_ref: dict) -> None:
         w.writeheader()
         w.writerows(rows)
     print(f"Plot: {RUN / 'cohesive_calibration.png'}")
+
+
+def _band_s(xy: np.ndarray) -> np.ndarray:
+    """Position along the band's centre line, unrolled: 0 at the middle of the long side, 75 mm
+    at the corner, 110 mm at the middle of the short side."""
+    return np.where(xy[:, 1] < B - W_ADH, xy[:, 1], B + (A - xy[:, 0]))
+
+
+def debonding(drops: dict) -> None:
+    """Step 3.4, sub-step 4: drops with a damaging cohesive layer against the undamaged one."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    m = build(1, "C3D8I")
+    m["etype_adh"] = "C3D8"
+    s_el = _band_s(np.array([np.mean([m["xyz"][n][:2] for n in c], axis=0) for c in m["adh"]]))
+    s_grid = np.unique(np.round(s_el, 3))
+    demand, rows, runs = {}, [], {}
+    for job in sorted(RUN.glob(f"drop*cm_{COH_CAL}_auto10us.inp")):
+        b = band_output(job, m)
+        demand[_height(job.stem)] = (b["tn"].max(), np.sqrt(np.clip(b["tn"], 0, None) ** 2 + b["ts"] ** 2).max())
+    for job in sorted(RUN.glob(f"drop*cm_{COH_CAL}_t*_auto10us.inp")):
+        if not job.with_suffix(".dat").exists():
+            continue
+        hcm = _height(job.stem)
+        tn = float(re.search(r"_t([\d.]+)x", job.stem).group(1))
+        b = band_output(job, m)
+        sm, h, (ts, smax, scen) = drops[job.stem]
+        D_end = b["D"][-1]
+        on = np.nonzero((b["D"] > 0).any(axis=1))[0]
+        Dmax_s = np.array([D_end[np.isclose(np.round(s_el, 3), v)].max() for v in s_grid])
+        long_, short_ = s_grid <= B, s_grid > B
+        dmg_l = s_grid[long_ & (Dmax_s > 1e-6)]                 # from the middle of the long side
+        dmg_s = s_grid[short_ & (Dmax_s > 1e-6)]                # from the middle of the short side
+        sep = s_grid[Dmax_s >= 0.999]
+        ref = drops.get(f"drop{hcm}cm_{COH_CAL}_auto10us")
+        row = {"drop_cm": hcm, "TN_TS_MPa": tn, "t_end_ms": h["t"][-1] * 1e3,
+               "t_initiation_ms": b["t"][on[0]] * 1e3 if on.size else np.nan,
+               "D_max": float(D_end.max()),
+               "D_max_short_side": float(Dmax_s[short_].max()),
+               "damaged_long_side_mm": float(dmg_l.max()) if dmg_l.size else 0.0,
+               "damaged_short_side_mm": float(B + A - dmg_s.min()) if dmg_s.size else 0.0,
+               "separated_length_mm": float(sep.size and (sep.max() - sep.min())),
+               "F_max": sm["F_max"], "F_max_bonded": ref[0]["F_max"] if ref else np.nan,
+               "s_back_max": sm["s_back_max"], "s_back_max_bonded": ref[0]["s_back_max"] if ref else np.nan,
+               "rebound_v_over_v0": sm["rebound_v_over_v0"], "energy_error_max": sm["energy_error_max"],
+               "peak_peel_bonded": demand.get(hcm, (np.nan,))[0]}
+        rows.append(row)
+        runs[(hcm, tn)] = (s_grid, Dmax_s, h, scen, ts)
+        print(f"  {hcm:2d} cm, TN = TS = {tn:g} MPa: D_max {row['D_max']:.3f} (short side "
+              f"{row['D_max_short_side']:.3f}), initiation {row['t_initiation_ms']:.3f} ms, damaged over "
+              f"{row['damaged_long_side_mm']:.1f} mm of the long side and {row['damaged_short_side_mm']:.1f} mm of "
+              f"the short side from their middles, separated {row['separated_length_mm']:.1f} mm; F_max {row['F_max']:.1f} N "
+              f"(bonded {row['F_max_bonded']:.1f}), sigma_1 {row['s_back_max']:.0f} MPa (bonded "
+              f"{row['s_back_max_bonded']:.0f}), energy {row['energy_error_max']:.2%}")
+    if not rows:
+        return
+    with open(RUN / "debonding.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    fig, ax = plt.subplots(2, 2, figsize=(13, 9))
+    a = ax[0, 0]
+    hs = sorted(demand)
+    a.plot(hs, [demand[h][0] for h in hs], "ko-", label="peak peel traction, bonded layer")
+    strengths = sorted({k[1] for k in runs})
+    col = {tn: f"C{i}" for i, tn in enumerate(strengths)}
+    for tn in strengths:
+        a.axhline(tn, color=col[tn], ls="--", lw=1)
+        for (hcm, t), (sg, Ds, *_r) in runs.items():
+            if t == tn:
+                mk = "X" if Ds.max() >= 0.999 else ("o" if Ds.max() > 1e-6 else "s")
+                a.plot(hcm, tn, mk, color=col[tn], ms=9, mfc="none" if mk == "s" else col[tn])
+    a.plot([], [], "ks", mfc="none", label="no damage")
+    a.plot([], [], "ko", label="damaged")
+    a.plot([], [], "kX", label="separated (D = 1)")
+    a.set_xlabel("drop height (cm)")
+    a.set_ylabel("traction / strength (MPa)")
+    a.set_title("Peel demand of the drop against bond strength (TS = TN)", fontsize=9.5)
+    a.set_xlim(0, 55)
+    a.set_ylim(0, 12)
+    a.legend(fontsize=7.5)
+    a.grid(alpha=0.3)
+    a = ax[0, 1]
+    ls = {10: ":", 30: "--", 50: "-"}
+    for (hcm, tn), (sg, Ds, *_r) in sorted(runs.items()):
+        a.plot(sg, Ds, ls[hcm], color=col[tn], lw=1.3, label=f"{hcm} cm, {tn:g} MPa")
+    a.axvline(B, color="0.6", lw=0.8)
+    a.text(B + 1, 1.02, "corner", fontsize=8, color="0.4")
+    a.set_xlabel("position along the band (mm): middle of long side 0, corner 75, middle of short side 110")
+    a.set_ylabel("damage D at the end of the drop")
+    a.set_title("Damage along the band", fontsize=9.5)
+    a.set_ylim(-0.02, 1.08)
+    a.legend(fontsize=7, ncol=2)
+    a.grid(alpha=0.3)
+    for a, key, lab in ((ax[1, 0], "F", "contact force (N)"), (ax[1, 1], "s", "back-face centre sigma_1 (MPa)")):
+        hcm = 50
+        ref = drops.get(f"drop{hcm}cm_{COH_CAL}_auto10us")
+        if ref:
+            sm, h, (ts, smax, scen) = ref
+            a.plot((h["t"] if key == "F" else ts) * 1e3, h["F"] if key == "F" else scen, color="0.6", lw=3,
+                   label="bonded (no damage)")
+        for (hh, tn), (sg, Ds, h, scen, ts) in sorted(runs.items()):
+            if hh == hcm:
+                a.plot((h["t"] if key == "F" else ts) * 1e3, h["F"] if key == "F" else scen, color=col[tn], lw=1.2,
+                       label=f"TN = TS = {tn:g} MPa")
+        a.set_xlabel("time (ms)")
+        a.set_ylabel(lab)
+        a.set_title(f"{hcm} cm drop: {lab.split(' (')[0]}", fontsize=9.5)
+        a.legend(fontsize=7.5)
+        a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(RUN / "debonding.png", dpi=140)
+    plt.close(fig)
+    print(f"Plot: {RUN / 'debonding.png'}")
 
 
 # ----------------------------------------------------------------------------- driver

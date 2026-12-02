@@ -19,7 +19,7 @@ Three principles shape the work:
 |---|---|---|---|---|
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
-| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: steps 3.1-3.3 done (Hertz impact, cover-glass drop and studies, cross-checked in Abaqus); 3.4 adhesive debonding started |
+| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **Done**: Hertz impact verified; cover-glass drop, studies and Abaqus cross-checks; adhesive debonding with a cohesive UMAT |
 | 4 | Automated design of experiments (DOE) + machine-learning surrogate | Parametric contact or bending | ccx + Python | Planned |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
 
@@ -110,7 +110,7 @@ built-in model are the independent reference.
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: UMAT verified in CalculiX, matches Abaqus's built-in model |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: matches Abaqus's built-in `*VISCOELASTIC` to print precision |
 | 2.3 | Fit to Treloar's rubber data; O-ring seal part model | Done: O-ring seal force within 0.1% of Abaqus's built-in model |
-| 2.4 | Cohesive layer with damage (for Project 3, step 3.4) | In progress: verified in CalculiX; Abaqus decks ready |
+| 2.4 | Cohesive layer with damage (for Project 3, step 3.4) | Done in CalculiX: material point, single element, DCB against LEFM |
 
 ![O-ring seal model](umat/figures/oring_problem.png)
 
@@ -128,7 +128,7 @@ CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
 | 3.1 | 20 mm steel ball on a thick glass block, axisymmetric, against Hertz impact theory | Done: CalculiX peak force +1.5%, contact time -1%, rebound speed = impact speed; Abaqus/Standard within 1.4% of CalculiX, Explicit within 1.1% of Hertz |
 | 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | Done: 10 to 50 cm drops, 524 to 1,324 MPa peak back-face stress, 17 to 20% above the quasi-static estimate; Abaqus/Explicit agrees (force within 4.3%, stress at the same point within 3 to 7%) |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | CalculiX done: a 100x stiffer adhesive raises the peak stress 32%, a 4x wider band 17%; the drop is 14 to 27% above the quasi-static estimate in every case |
-| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer (CalculiX cohesive UMAT) | In progress: cohesive UMAT verified at the material point, in a single element and in a DCB against LEFM (within 0.7% during crack growth); layer stiffness calibrated to the adhesive (within 0.4%) |
+| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer (CalculiX cohesive UMAT) | Done: UMAT verified against LEFM (DCB, within 0.7%), calibrated to the adhesive; damage starts where the drop's peel demand exceeds the strength, and debonding lowers the glass stress by up to 13% |
 
 - **Solver pitfall:** CalculiX (2.21 and 2.23) gets dynamics with
   axisymmetric elements wrong: initial velocities are ignored and a free body

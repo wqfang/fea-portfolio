@@ -11,7 +11,7 @@ the material to test data and uses it in a part: an O-ring seal.
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: CalculiX and Abaqus |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: CalculiX and Abaqus |
 | 2.3 | Fit to Treloar's rubber data; O-ring seal part model | Done: CalculiX and Abaqus |
-| 2.4 | Cohesive layer with damage, for adhesive debonding in Project 3 (step 3.4) | In progress: material point and single element verified in CalculiX; Abaqus decks ready |
+| 2.4 | Cohesive layer with damage, for adhesive debonding in Project 3 (step 3.4) | Done in CalculiX: material point and single element; DCB against LEFM in Project 3 |
 
 Units: mm, N, MPa, s.
 
