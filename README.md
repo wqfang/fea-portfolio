@@ -19,7 +19,7 @@ Three principles shape the work:
 |---|---|---|---|---|
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
-| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: Hertz impact verified in CalculiX |
+| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: Hertz impact verified; cover-glass drop in CalculiX |
 | 4 | Automated design of experiments (DOE) + machine-learning surrogate | Parametric contact or bending | ccx + Python | Planned |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
 
@@ -123,14 +123,18 @@ CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
 | Step | Model | Status |
 |---|---|---|
 | 3.1 | 20 mm steel ball on a thick glass block, axisymmetric, against Hertz impact theory | CalculiX done: peak force +1.5%, contact time -1%, rebound speed = impact speed; Abaqus decks ready |
-| 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | Next |
-| 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Planned |
+| 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | CalculiX done: 10 to 50 cm drops, 524 to 1,324 MPa peak back-face stress, 17 to 20% above the quasi-static estimate; Abaqus/Explicit decks ready |
+| 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Next |
 | 3.4 | Optional: adhesive debonding with cohesive elements | Optional |
 
 - **Solver pitfall:** CalculiX (2.21 and 2.23) gets dynamics with
   axisymmetric elements wrong: initial velocities are ignored and a free body
   under gravity moves 1.9 times too far. The CalculiX runs therefore use a 5
   degree 3D wedge held axisymmetric by a cylindrical transform.
+- **Modelling pitfall:** a linear elastic adhesive under large deflection
+  (St Venant-Kirchhoff) collapses where the glass edge crushes it, which made
+  the plate 21% too soft at 50 cm and stalled the drop. A Neo-Hookean adhesive
+  with the same small-strain constants fixes it.
 
 Details: [`impact/README.md`](impact/README.md).
 
@@ -179,6 +183,8 @@ umat/                            Project 2
 impact/                          Project 3
   README.md                      plan and write-up
   hertz_impact.py                step 3.1, Hertz impact verification
+  cover_glass.py                 step 3.2, ball drop on the cover glass (CalculiX, Abaqus/Explicit decks)
+  abaqus_extract_cover_glass.py  .odb to CSV for the Abaqus/Explicit drops
   revolve.py                     axisymmetric mesh to 3D wedge for CalculiX dynamics
   repro/                         minimal decks for the CalculiX axisymmetric-dynamics bug
   runs/                          results, plots and Abaqus decks

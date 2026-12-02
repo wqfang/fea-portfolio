@@ -19,3 +19,6 @@ runs/**/*.sim
 runs/**/*.log
 runs/**/*.lck
 runs/hertz_impact/ccx/*.inp
+runs/**/*.out
+runs/cover_glass/*.inp
+runs/cover_glass/tests/
