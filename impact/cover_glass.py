@@ -479,6 +479,7 @@ def report() -> None:
     if MAIN in statics:
         plot(statics, drops)
         plot_checks(statics, drops)
+        study(statics[MAIN], drops)
 
 
 def _save(path: Path, cols: dict) -> None:
@@ -504,8 +505,9 @@ def plot(statics: dict, drops: dict) -> None:
     lin = st["F"][1] / st["d_ball"][1]
     a.plot(st["d_ball"], lin * st["d_ball"], ":", color="0.5", label=f"initial stiffness {lin:.0f} N/mm")
     main = {n: v for n, v in drops.items() if n.startswith("drop") and f"_{MAIN}_auto" in n}
-    col = {10: "C0", 30: "C1", 50: "C3"}
-    for hcm in (10, 30, 50):
+    heights = sorted({_height(n) for n in main}) or [10, 30, 50]
+    col = {h: plt.cm.plasma(0.78 * k / max(1, len(heights) - 1)) for k, h in enumerate(heights)}
+    for hcm in heights:
         q = quasi_static_estimate(st, hcm)
         a.plot(q["d"], q["F"], "o", color=col[hcm], label=f"{hcm} cm, quasi-static")
     for name, (sm, h, _) in main.items():
@@ -565,7 +567,7 @@ def plot_checks(statics: dict, drops: dict) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.2))
     a = ax[0]
     for k, (tag, st) in enumerate(statics.items()):
         a.plot(st["d_ball"], st["F"], lw=1.0, color=f"C{k}", ls="-" if k == 0 else "--",
@@ -576,20 +578,98 @@ def plot_checks(statics: dict, drops: dict) -> None:
     a.set_ylabel("contact force (N)")
     a.legend(fontsize=7)
     a.grid(alpha=0.3)
-    a = ax[1]
-    for name, (sm, h, _) in drops.items():
-        if _height(name) == 10 and name.startswith(f"drop10cm_{MAIN}_"):
-            lab = "fixed 5 us" if "_dt5us" in name else "automatic, max 10 us"
-            a.plot(h["t"] * 1e3, h["F"], "-" if "auto" in name else "--", lw=1.0, label=lab)
-    a.set_title("10 cm drop: contact force, time incrementation", fontsize=9)
-    a.set_xlabel("time (ms)")
-    a.set_ylabel("contact force (N)")
-    a.legend(fontsize=7)
-    a.grid(alpha=0.3)
+    for a, hcm in zip(ax[1:], (10, 50)):
+        for name, (sm, h, _) in drops.items():
+            if name.startswith(f"drop{hcm}cm_{MAIN}_") and ("_auto" in name or "_dt" in name):
+                lab = "fixed 5 us" if "_dt5us" in name else "automatic, max 10 us"
+                a.plot(h["t"] * 1e3, h["F"], "-" if "auto" in name else "--", lw=1.0, label=lab)
+        a.set_title(f"{hcm} cm drop: contact force, time incrementation", fontsize=9)
+        a.set_xlabel("time (ms)")
+        a.set_ylabel("contact force (N)")
+        a.legend(fontsize=7)
+        a.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(RUN / "cover_glass_checks.png", dpi=140)
     plt.close(fig)
     print(f"Plot: {RUN / 'cover_glass_checks.png'}")
+
+
+# Step 3.3 studies: each variant is a static run (quasi-static curve against drop height) and
+# drops; the reference is MAIN (E = 10 MPa, 2 mm band, level 1).
+STUDIES = {
+    "adhesive modulus": {"C3D8I_n1_E1": "E = 1 MPa", MAIN: "E = 10 MPa (reference)",
+                         "C3D8I_n1_E100": "E = 100 MPa"},
+    "adhesive band width": {"C3D8I_n1_w1": "1 mm band", MAIN: "2 mm band (reference)",
+                            "C3D8I_n1_w4": "4 mm band"},
+    "glass mesh": {MAIN: "level 1, C3D8I adhesive (reference)",
+                   "C3D8I_n1_adhC3D8": "level 1, C3D8 adhesive",
+                   "C3D8I_n2_adhC3D8": "level 2 (0.05 mm, 6 layers), C3D8 adhesive"},
+}
+HEIGHTS = np.arange(5.0, 60.1, 2.5)
+
+
+def _drops_of(tag: str, drops: dict) -> dict:
+    """Automatic-increment drops of one model variant, keyed by height."""
+    return {_height(n): v for n, v in drops.items() if re.fullmatch(rf"drop[\d.]+cm_{tag}_auto10us", n)}
+
+
+def study(st_ref: dict, drops: dict) -> None:
+    """Quasi-static peak stress against drop height for each variant, with the drop peaks;
+    table study.csv with the quasi-static and dynamic peaks of every drop."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    statics = {}
+    for variants in STUDIES.values():
+        for tag in variants:
+            job = RUN / f"static_{tag}.inp"
+            if tag not in statics and job.with_suffix(".dat").exists():
+                statics[tag] = st_ref if tag == MAIN else static_curves(job)
+                if tag != MAIN:
+                    _save(job.with_name(f"static_{tag}_curve.csv"),
+                          {k: statics[tag][k] for k in ("d_ball", "F", "w_back", "s_cen", "s_max", "W")})
+    rows = []
+    for name, (sm, h, sig) in drops.items():
+        tag = re.match(r"drop[\d.]+cm_(.+)_(auto10us|dt5us)$", name).group(1)
+        q = quasi_static_estimate(statics[tag], sm["drop_cm"]) if tag in statics else {}
+        rows.append({"case": name, "model": tag, "drop_cm": sm["drop_cm"], "t_end_ms": h["t"][-1] * 1e3,
+                     "F_max": sm["F_max"], "F_quasi_static": q.get("F", np.nan),
+                     "s_back_max": sm["s_back_max"], "s_quasi_static": q.get("s_max", np.nan),
+                     "s_ratio": sm["s_back_max"] / q["s_max"] if q else np.nan,
+                     "w_max": sm["w_max"], "t_contact_ms": sm["t_contact_ms"],
+                     "rebound_v_over_v0": sm["rebound_v_over_v0"], "energy_error_max": sm["energy_error_max"]})
+    with open(RUN / "study.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    print("Drops: peak back-face stress, dynamic / quasi-static")
+    for r in rows:
+        print(f"  {r['case']:42s} t_end {r['t_end_ms']:.2f} ms  F {r['F_max']:6.1f} N (qs {r['F_quasi_static']:6.1f})  "
+              f"sigma_1 {r['s_back_max']:6.0f} MPa (qs {r['s_quasi_static']:6.0f}, ratio {r['s_ratio']:.3f})  "
+              f"contact {r['t_contact_ms']:.2f} ms  rebound {r['rebound_v_over_v0']:.3f}  energy {r['energy_error_max']:.2%}")
+    fig, ax = plt.subplots(2, 2, figsize=(12, 8.5))
+    panels = [("drop height", {MAIN: "reference"})] + list(STUDIES.items())
+    for a, (title, variants) in zip(ax.flat, panels):
+        for k, (tag, lab) in enumerate(variants.items()):
+            c = "k" if tag == MAIN else f"C{k}"
+            if tag in statics:
+                qs = [quasi_static_estimate(statics[tag], hh).get("s_max", np.nan) for hh in HEIGHTS]
+                a.plot(HEIGHTS, qs, "-" if tag == MAIN else "--", color=c, lw=1.0, label=f"{lab}, quasi-static")
+            dd = _drops_of(tag, drops)
+            if dd:
+                hs = sorted(dd)
+                a.plot(hs, [dd[hh][0]["s_back_max"] for hh in hs], "o", color=c, label=f"{lab}, drop")
+        a.set_title(f"Peak back-face stress: {title}", fontsize=9)
+        a.set_xlabel("drop height (cm)")
+        a.set_ylabel("max principal stress (MPa)")
+        a.set_xlim(0, 62)
+        a.set_ylim(bottom=0)
+        a.legend(fontsize=7)
+        a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(RUN / "cover_glass_study.png", dpi=140)
+    plt.close(fig)
+    print(f"Plot: {RUN / 'cover_glass_study.png'}")
 
 
 # ----------------------------------------------------------------------------- driver

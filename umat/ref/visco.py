@@ -6,10 +6,11 @@ shear only:
     h_i(t) = int_0^t (g_i / tau_i) exp(-(t - s) / tau_i) S0(s) ds
     S0     = Fbar^-1 tau0_D Fbar^-T = 2 C10 [I - I1bar / 3 Cbar^(-1)]
 with Fbar = J^(-1/3) F, tau0_D = 2 C10 dev(Bbar) and tau_vol = (2/D1) J (J - 1) I.
-history_exact() can also evaluate the textbook Simo (1987) form, F h F^T with
-h built from the PK2 stress J^(-2/3) S0 and no dev[] (dev=False, isochoric=False),
-and the two mixed variants; tests/abaqus_formulation_check.py uses them. C10 is the instantaneous constant; the long-term
-response is Neo-Hookean with C10 (1 - sum g_i) and the same D1.
+C10 is the instantaneous constant; the long-term response is Neo-Hookean with
+C10 (1 - sum g_i) and the same D1. history_exact() can also evaluate the textbook
+Simo (1987) form, F h F^T with h built from the PK2 stress J^(-2/3) S0 and no dev[]
+(dev=False, isochoric=False), and the two mixed variants, for
+tests/abaqus_formulation_check.py.
 
 Three independent ways to evaluate it:
   - step():        the incremental update used by the UMAT (S0 linear over an increment)

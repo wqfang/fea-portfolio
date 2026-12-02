@@ -19,7 +19,7 @@ Three principles shape the work:
 |---|---|---|---|---|
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
-| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: Hertz impact verified; cover-glass drop in CalculiX |
+| 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **In progress**: CalculiX done (Hertz impact verified, cover-glass drop and studies); Abaqus/Explicit cross-check pending |
 | 4 | Automated design of experiments (DOE) + machine-learning surrogate | Parametric contact or bending | ccx + Python | Planned |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
 
@@ -109,7 +109,9 @@ built-in model are the independent reference.
 |---|---|---|
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: UMAT verified in CalculiX, matches Abaqus's built-in model |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: matches Abaqus's built-in `*VISCOELASTIC` to print precision |
-| 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Done: fit to Treloar's data; O-ring seal force within 0.1% of Abaqus's built-in model |
+| 2.3 | Fit to Treloar's rubber data; O-ring seal part model | Done: O-ring seal force within 0.1% of Abaqus's built-in model |
+
+![O-ring seal model](umat/figures/oring_problem.png)
 
 Details: [`umat/README.md`](umat/README.md).
 
@@ -124,7 +126,7 @@ CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
 |---|---|---|
 | 3.1 | 20 mm steel ball on a thick glass block, axisymmetric, against Hertz impact theory | CalculiX done: peak force +1.5%, contact time -1%, rebound speed = impact speed; Abaqus decks ready |
 | 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | CalculiX done: 10 to 50 cm drops, 524 to 1,324 MPa peak back-face stress, 17 to 20% above the quasi-static estimate; Abaqus/Explicit decks ready |
-| 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Next |
+| 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | CalculiX done: a 100x stiffer adhesive raises the peak stress 32%, a 4x wider band 17%; the drop is 14 to 27% above the quasi-static estimate in every case |
 | 3.4 | Optional: adhesive debonding with cohesive elements | Optional |
 
 - **Solver pitfall:** CalculiX (2.21 and 2.23) gets dynamics with
@@ -135,6 +137,11 @@ CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
   (St Venant-Kirchhoff) collapses where the glass edge crushes it, which made
   the plate 21% too soft at 50 cm and stalled the drop. A Neo-Hookean adhesive
   with the same small-strain constants fixes it.
+- **Element pitfall:** CalculiX's incompatible-mode C3D8I gets softer, not
+  stiffer, as a thin adhesive layer is refined (19% at 4 layers); fully
+  integrated C3D8 converges.
+
+![50 cm ball drop on the cover glass](impact/figures/drop50cm.gif)
 
 Details: [`impact/README.md`](impact/README.md).
 
@@ -179,13 +186,18 @@ umat/                            Project 2
   ref/                           Python reference implementation of the material
   tests/                         material-point driver and single-element tests
   calibration/, data/            fit to Treloar's rubber data
-  part/                          O-ring seal model
+  part/                          O-ring seal model and its illustrations
+  figures/                       O-ring illustrations
 impact/                          Project 3
   README.md                      plan and write-up
   hertz_impact.py                step 3.1, Hertz impact verification
   cover_glass.py                 step 3.2, ball drop on the cover glass (CalculiX, Abaqus/Explicit decks)
   abaqus_extract_cover_glass.py  .odb to CSV for the Abaqus/Explicit drops
+  mesh_check.py                  step 3.3, plate stiffness for each mesh parameter
+  sketch_cover_glass.py          problem, model and mechanism illustrations
+  animate_drop.py                drop animation (GIF, MP4) from the CalculiX results
   revolve.py                     axisymmetric mesh to 3D wedge for CalculiX dynamics
+  figures/                       illustrations and the drop animation
   repro/                         minimal decks for the CalculiX axisymmetric-dynamics bug
   runs/                          results, plots and Abaqus decks
 ```

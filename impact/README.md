@@ -13,7 +13,7 @@ Units: mm, tonne, s, N, MPa.
 |---|---|---|---|
 | 3.1 | Ball on a thick glass block, axisymmetric | Hertz impact theory (closed form) | CalculiX done; Abaqus decks ready |
 | 3.2 | Ball on a 0.6 mm cover glass on an adhesive frame, quarter model | Infinite-plate impedance; quasi-static energy estimate; CalculiX vs Abaqus/Explicit | CalculiX done; Abaqus decks ready |
-| 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Convergence; energy checks | Next |
+| 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | Convergence; energy checks | CalculiX done |
 | 3.4 | Optional: adhesive debonding with cohesive elements | | Optional |
 
 ## Step 3.1: Hertz impact on a glass block (`hertz_impact.py`)
@@ -148,6 +148,8 @@ D1 = 0.06 /MPa). The output that matters for the product is the **maximum
 principal stress on the back face under the impact**, where thin cover glass
 breaks in a ball drop.
 
+![Problem: section, plan and edge detail](figures/cover_glass_problem.png)
+
 **Model.** Quarter model (symmetry about x = 0 and y = 0), large deflection,
 frictionless penalty contact (1e7 MPa/mm). CalculiX mesh (level 1): C3D8I
 (incompatible modes, for bending) with 4 elements through the glass thickness,
@@ -163,6 +165,8 @@ and the plate's bending, not the local contact, governs the response.
   body with a point mass diverges in implicit dynamics (see the pitfalls below).
   Automatic increments up to 10 us; the 10 cm drop was repeated with fixed 5 us
   increments.
+
+![Quarter model: mesh, boundary conditions and sections](figures/cover_glass_model.png)
 
 ### Two estimates to check against
 
@@ -205,6 +209,13 @@ C3D8I adhesive is softer (9% at 4.4 mm), which does not affect these drops.
 
 ### Drop results (CalculiX)
 
+![50 cm drop: back face coloured by maximum principal stress](figures/drop50cm.gif)
+
+The 50 cm drop, back face seen from above with the deflection drawn 5 times
+larger, coloured by the maximum principal stress on the back face (square-root
+scale), with the contact force as the arrow (`uv run animate_drop.py`; also as
+[MP4](figures/drop50cm.mp4)).
+
 ![Cover glass drop](runs/cover_glass/cover_glass.png)
 
 | Drop | Peak force | vs quasi-static | Peak back-face sigma_1 | vs quasi-static | Max deflection | Contact time | Rebound | Energy error |
@@ -233,7 +244,10 @@ total (ball, glass and adhesive, kinetic plus strain) from the drop energy.
   deflection is the same or slightly smaller (2.43 mm against 2.47 mm at 50 cm).
   In the force-travel plot the drop peaks sit above the static curve. With
   plate inertia the deflected shape is more local than the static one, so for a
-  given deflection the glass under the ball is more curved and more stressed.
+  given deflection the glass under the ball is more curved and more stressed:
+  at the 50 cm peak, 1,324 MPa against 1,068 MPa in a static push to the same
+  centre deflection, the difference concentrated within 5 mm of the impact
+  point (figure below).
 - **The contact lasts 2.3 to 2.9 ms**, 30 times longer than for the same ball
   on a thick glass block (step 3.1), and gets shorter at greater heights as the
   plate stiffens.
@@ -244,6 +258,8 @@ total (ball, glass and adhesive, kinetic plus strain) from the drop energy.
 - **Numerics:** the energy balance holds within 0.5%, and fixed 5 us increments
   change the peak force by 2.6% and the peak stress by 1.5% against automatic
   increments (up to 10 us).
+
+![Why the drop stresses the glass more than a static push](figures/cover_glass_mechanism.png)
 
 ### CalculiX pitfalls in this model
 
@@ -274,9 +290,9 @@ total (ball, glass and adhesive, kinetic plus strain) from the drop energy.
 
 ### Open items
 
-- **Glass mesh convergence** (level 2: 6 elements through the glass, 0.05 mm at
-  the impact point) and the effect of the ball model (static run with the
-  rigid patch, drops with the heavy elastic patch) are part of step 3.3.
+- **Mesh convergence** is checked in step 3.3. Still open: the effect of the
+  ball model (static run with the rigid patch, drops with the heavy elastic
+  patch).
 - **The adhesive is elastic, with nominal constants.** Real structural
   adhesives are viscoelastic and much stiffer at impact rates; step 3.3 varies
   the modulus from 1 to 100 MPa.
@@ -297,6 +313,22 @@ energies) and `<job>_stress.csv` (back-face maximum principal stress per frame).
 Copy those back for the comparison. The extraction script is untested against
 real Abaqus output; if it fails, the error names the file to send.
 
+### Viewing the results
+
+- **ParaView (CalculiX):** `uv run ../verification/frd2vtu.py runs/cover_glass/<job>.frd`
+  writes `.vtu` files and a `.pvd` time series; open the `.pvd` and step through
+  the increments (Warp By Vector on DISP, colour by STRESS). The drop runs write
+  results for the back face only (`*NODE FILE` / `*EL FILE` on NBACK) to keep the
+  files small; for a full 3D animation, rerun a drop with those requests on all
+  nodes.
+- **HyperView (Abaqus):** HyperView, the post-processor that comes with
+  HyperMesh, opens the Abaqus/Explicit `.odb` files as model and results, and
+  can record the animation as a video or GIF. For the CalculiX `.frd` results
+  use ParaView; HyperMesh can import the CalculiX `.inp` decks as Abaqus input,
+  which gives the mesh but not the results.
+- **README animations:** GitHub plays a GIF from the repository inline; an MP4
+  in the repository only shows as a link.
+
 ### Running it
 
 ```bash
@@ -305,4 +337,103 @@ uv run cover_glass.py --static --d-max 4.5 --adh-element C3D8 --adh-layers 4 --b
 uv run cover_glass.py --drop 10 --dt 1e-5 --t-end 3.5e-3          # one drop (about 3 h, one thread)
 uv run cover_glass.py --drop 10 --dt 5e-6 --t-end 3.5e-3 --direct # fixed increments
 uv run cover_glass.py --report-only                               # tables, CSVs and plot
+uv run sketch_cover_glass.py                                      # problem, model, mechanism figures
+uv run animate_drop.py --mp4                                      # 50 cm drop animation (~5 min)
+```
+
+## Step 3.3: studies
+
+Each variant of the step 3.2 model has a static run (the quasi-static estimate at
+every height) and a 30 cm drop; the reference model (adhesive E = 10 MPa, 2 mm
+band, level 1 mesh) is also dropped from 10 to 50 cm.
+
+![Peak back-face stress against drop height for each study](runs/cover_glass/cover_glass_study.png)
+
+| Model | Drop | Peak force (N) | Peak back-face sigma_1 (MPa) | Quasi-static sigma_1 (MPa) | Drop / quasi-static | Contact time (ms) | Rebound |
+|---|---|---|---|---|---|---|---|
+| Reference | 10 cm | 72.4 | 524 | 446 | 1.17 | 2.93 | 0.971 v0 |
+| | 20 cm | 110.2 | 756 | 662 | 1.14 | 2.71 | 0.971 v0 |
+| | 30 cm | 146.6 | 971 | 833 | 1.17 | 2.66 | 0.971 v0 |
+| | 40 cm | 181.6 | 1,159 | 978 | 1.19 | 2.62 | 0.964 v0 |
+| | 50 cm | 213.7 | 1,324 | 1,107 | 1.20 | 2.28 | 0.963 v0 |
+| Adhesive E = 1 MPa | 30 cm | 132.3 | 897 | 729 | 1.23 | 3.10 | 0.959 v0 |
+| Adhesive E = 100 MPa | 30 cm | 190.8 | 1,180 | 1,007 | 1.17 | 2.00 | 0.984 v0 |
+| Band 1 mm wide | 30 cm | 142.2 | 946 | 747 | 1.27 | 2.99 | 0.964 v0 |
+| Band 4 mm wide | 30 cm | 173.7 | 1,109 | 951 | 1.17 | 2.16 | 0.974 v0 |
+| Level 2 mesh, C3D8 adhesive | 30 cm | 151.1 | 1,023 | 859 | 1.19 | (run to 1.6 ms) | |
+
+The energy balance holds within 0.5% in every drop. `study.csv` has all values.
+
+**Findings**
+
+- **The peak stress grows as about h^0.58**: from 524 to 1,324 MPa between 10 and
+  50 cm, 2.5 times for 5 times the energy. A linear spring would give sqrt(h)
+  (peak force proportional to v0); the force grows faster (h^0.67) as the plate
+  stiffens, the stress less fast because the stretched glass carries part of the
+  load as membrane tension.
+- **A stiffer support raises the stress.** At 30 cm, raising the adhesive modulus
+  100 times (1 to 100 MPa) raises the peak stress by 32% (897 to 1,180 MPa), and
+  widening the band from 1 to 4 mm by 17% (946 to 1,109 MPa). The stiffer the
+  edge, the shorter the contact (3.10 to 2.00 ms) and the higher the force: the
+  ball is stopped over a shorter distance. A soft adhesive is a shock mount, but
+  a weak one: the glass's own bending stiffness dominates.
+- **The dynamic factor is 1.14 to 1.27 in every case**, highest for the softest
+  supports (1.27 for the 1 mm band, 1.23 for the 1 MPa adhesive). For this
+  design, the quasi-static estimate plus 20% predicts every drop within 6%: a
+  static run and an energy balance give the peak stress for any height in
+  minutes, against hours for a drop.
+
+**Numerical checks**
+
+- **Time step:** fixed 5 us increments against automatic ones (up to 10 us)
+  change the peak force by 2.6% and 2.7% and the peak stress by 1.5% and 2.0% at
+  10 and 50 cm; contact time and rebound by less than 1.3%.
+- **Glass mesh:** plate stiffness from a 0.2 mm static push, one mesh parameter
+  changed at a time (`uv run mesh_check.py`):
+
+| Mesh | Nodes | Stiffness (N/mm) |
+|---|---|---|
+| Level 1 (reference): 0.1 mm core, growth 1.25 to 3 mm, 4 glass layers, 1 adhesive layer, C3D8I | 6,442 | 30.06 |
+| 6 glass layers | 8,936 | 30.06 |
+| Core 0.05 mm | 9,690 | 30.07 |
+| Growth 1.18, maximum 2 mm | 10,347 | 29.99 |
+| Level 2 in plane (0.05 mm core, growth 1.18, maximum 2 mm) | 14,946 | 30.00 |
+| Adhesive C3D8I, 2 layers | 6,649 | **25.60** |
+| Adhesive C3D8I, 4 layers | 7,063 | **24.86** |
+| Adhesive C3D8, 2 layers | 6,649 | 30.66 |
+| Adhesive C3D8, 4 layers | 7,063 | 30.55 |
+| Level 2 (6 glass layers, 2 adhesive layers), C3D8I adhesive | 21,117 | **25.56** |
+| Level 2, C3D8 adhesive | 21,117 | 30.59 |
+
+  Refining the glass changes the stiffness by less than 0.3%, but the peak
+  stress under the ball converges more slowly. Against level 1 with a converged
+  adhesive (C3D8, 4 x 4), the level 2 static run raises the quasi-static peak
+  stress by 3.0 to 3.4% (461, 859, 1,148 against 446, 834, 1,112 MPa at 10, 30
+  and 50 cm) and the force by 0.6 to 0.7%: **the level 1 stresses are about 3%
+  low.** The level 2 drop from 30 cm (run to 1.6 ms, past the peak) gives
+  151.1 N and 1,023 MPa against 146.6 N and 971 MPa at level 1 (+3.1% and
+  +5.4%), with the same force history (within 3 N, except up to 9 N higher
+  between 0.9 and 1.0 ms), and a dynamic factor of 1.19 against 1.17. **The
+  level 1 drop stresses are about 5% low; the dynamic factor is
+  mesh-independent within 2%.**
+
+**CalculiX pitfall: C3D8I in a thin adhesive layer.** Refining the adhesive
+through its thickness with C3D8I elements makes the plate *softer*, by 16% with 2
+layers and 19% with 4, instead of converging; fully integrated C3D8 converges
+(30.66, 30.55 N/mm with 2 and 4 layers, 30.59 at level 2). The adhesive layers
+are thin (0.075 mm or less, against 1 to 3 mm in plane) and nearly
+incompressible; why C3D8I fails there was not pinned down. The single C3D8I
+layer of the reference model is 1.6% softer than the converged value and its
+quasi-static estimates are within 0.5% of the converged C3D8 4 x 4 adhesive
+(step 3.2), so the level 1 results stand; the level 2 runs use C3D8 adhesive.
+This was found because level 2 at first gave a 27% lower static force at 2 mm of
+travel.
+
+```bash
+uv run cover_glass.py --static --d-max 4.5 --e-adh 1          # and --e-adh 100, --band-width 1, 4
+uv run cover_glass.py --drop 30 --dt 1e-5 --t-end 3.5e-3 --e-adh 1
+uv run cover_glass.py --static --d-max 3 --level 2 --adh-element C3D8
+uv run cover_glass.py --drop 30 --dt 1e-5 --t-end 1.6e-3 --level 2 --adh-element C3D8
+uv run mesh_check.py                                          # stiffness table above
+uv run cover_glass.py --report-only                           # results.csv, study.csv, plots
 ```

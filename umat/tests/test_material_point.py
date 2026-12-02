@@ -6,7 +6,7 @@ frame), feeds both the same random deformation gradients, and compares:
                     finite-difference Jaumann tangents
   - CalculiX build: STRESS vs R^T sigma R; DDSDDE vs the tangent rotated the same way
 
-Usage (from the umat/ folder):  uv run tests/test_material_point.py
+Usage (from umat/):  uv run tests/test_material_point.py
 Needs gfortran on PATH (brew install gcc).
 """
 from __future__ import annotations

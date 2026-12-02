@@ -10,7 +10,7 @@ rotation and time increments from 1e-6 to 1 s:
      (observed order as the increment is halved)
   5. instantaneous and fully relaxed limits against the Neo-Hookean closed form
 
-Usage (from the umat/ folder):  uv run tests/test_visco_point.py
+Usage (from umat/):  uv run tests/test_visco_point.py
 """
 from __future__ import annotations
 

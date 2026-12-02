@@ -14,9 +14,9 @@ displacements (homogeneous deformation). For uniaxial and biaxial the free later
 stretch is also solved independently from the zero-stress condition.
 
 Abaqus Learning Edition decks with the built-in model are written to
-runs/abaqus/ (it cannot run user subroutines).
+runs/single_element/abaqus/ (the Learning Edition cannot run user subroutines).
 
-Usage (from umat/):  uv run tests/single_element.py --ccx /path/to/ccx_umat
+Usage (from umat/):  uv run tests/single_element.py --ccx bin/ccx_2.23_umat_neohooke [--collect-abaqus]
 """
 from __future__ import annotations
 

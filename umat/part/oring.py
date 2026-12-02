@@ -27,7 +27,8 @@ force per unit length f = E d (1.25 r^1.5 + 50 r^6), r = squeeze / d, E = 3 mu.
 Usage (from umat/):
     ./build_ccx_umat.sh                          # bin/ccx_2.23_umat_neohooke
     ./build_ccx_umat.sh --umat src/umat_visco.f  # bin/ccx_2.23_umat_visco
-    uv run part/oring.py [--collect-abaqus]
+    uv run part/oring.py [--report-only] [--collect-abaqus]
+    uv run part/sketch_oring.py                  # illustrations, figures/oring_*.png
 """
 from __future__ import annotations
 
@@ -156,7 +157,8 @@ def _ids(ids) -> str:
     return "\n".join(", ".join(map(str, ids[i:i + 12])) for i in range(0, len(ids), 12))
 
 
-def material(kind: str, solver: str, c10: float, kmu: float) -> tuple[str, str]:
+def material(kind: str, c10: float, kmu: float) -> tuple[str, str]:
+    """Material name and keyword block: the UMATs, or the built-in Neo-Hookean (+ Prony)."""
     d1 = d1_of(c10, kmu)
     if kind == "umat":
         return "ABAQUSNL_NEOHOOKE", f"*MATERIAL, NAME=ABAQUSNL_NEOHOOKE\n*USER MATERIAL, CONSTANTS=2\n{c10:.10g}, {d1:.10g}"
@@ -174,7 +176,7 @@ def deck(case: dict, *, etype: str, kind: str, solver: str, c10: float = C10, km
          k_pen: float = K_PEN, title: str = "") -> str:
     xy = case["xy"]
     visco = kind in ("umat_visco", "builtin_visco")
-    mname, mat = material(kind, solver, c10, kmu)
+    mname, mat = material(kind, c10, kmu)
     o = [f"*HEADING\nO-ring cord, 25% squeeze, plane strain quarter model: {title}", "*NODE, NSET=NALL"]
     o += [f"{k}, {x:.12g}, {y:.12g}" for k, (x, y) in xy.items()]
     o.append(f"*ELEMENT, TYPE={etype}, ELSET=ERUB")
@@ -216,7 +218,7 @@ def deck(case: dict, *, etype: str, kind: str, solver: str, c10: float = C10, km
 
 # ----------------------------------------------------------------------------- results
 
-_NUM = r"[-+]?\d*\.?\d+(?:[EeDd][-+]?\d+)?"
+_NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?"   # also "1." and Fortran D exponents
 
 
 def run_ccx(exe: Path, job: Path) -> None:
@@ -274,7 +276,7 @@ def abaqus_increments(dat: Path, steps: list[tuple[float, float]]) -> list[tuple
 def abaqus_results(dat: Path, visco: bool) -> tuple[list[tuple[float, float]], dict[float, float]]:
     """Force history (N/mm of cord) and peak CPRESS at each increment with a contact table."""
     steps = [(T_RAMP, DT_RAMP)] + ([(T_END - T_RAMP, DT_HOLD)] if visco else [])
-    num = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?"
+    num = _NUM
     force, pmax = [], {}
     for t, body in abaqus_increments(dat, steps):
         m = re.search(r"^\s*TOTAL\s+(" + num + r")\s+(" + num + ")", body, re.M)
