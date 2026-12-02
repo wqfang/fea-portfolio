@@ -23,3 +23,6 @@ runs/**/*.out
 runs/cover_glass/*.inp
 runs/cover_glass/tests/
 runs/cover_glass/meshcheck/
+# hertz_impact.py working output: results.csv is overwritten every run (keep studies as results_<study>.csv)
+runs/hertz_impact/results.csv
+runs/hertz_impact/hertz_impact_force.png
