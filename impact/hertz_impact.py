@@ -172,9 +172,8 @@ def write_deck(path: Path, case: dict, etype: str, solver: str, v0: float, ref: 
           "*SOLID SECTION, ELSET=EBALL, MATERIAL=STEEL",
           "*SOLID SECTION, ELSET=EBLOCK, MATERIAL=GLASS",
           "*SURFACE INTERACTION, NAME=FRICTIONLESS"]
-    if solver == "abaqus_exp":
-        o += ["*CONTACT PAIR, INTERACTION=FRICTIONLESS, MECHANICAL CONSTRAINT=PENALTY", "SSPHERE, SFLAT"]
-    else:
+    # Abaqus/Explicit: *CONTACT PAIR is step-dependent, so it is written inside the step below
+    if solver != "abaqus_exp":
         o += ["*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", f"{K_PEN:.6g},",
               "*CONTACT PAIR, INTERACTION=FRICTIONLESS, TYPE=SURFACE TO SURFACE", "SSPHERE, SFLAT"]
     o += ["*BOUNDARY", "NAXIS, 1, 1, 0.", "NBOT, 2, 2, 0.",
@@ -184,9 +183,12 @@ def write_deck(path: Path, case: dict, etype: str, solver: str, v0: float, ref: 
               "*CONTACT PRINT, SLAVE=SSPHERE, FREQUENCY=1", "CFN",
               "*CONTACT PRINT, SLAVE=SSPHERE, FREQUENCY=1", "CPRESS"]
     elif solver == "abaqus_exp":
+        # Explicit history output takes NSET, CPSET or SURFACE (not SLAVE/MASTER)
         o += ["*STEP", "*DYNAMIC, EXPLICIT", f", {t_end:.6g}",
+              "*CONTACT PAIR, INTERACTION=FRICTIONLESS, MECHANICAL CONSTRAINT=PENALTY, CPSET=CPBALL",
+              "SSPHERE, SFLAT",
               f"*OUTPUT, HISTORY, TIME INTERVAL={dt:.6g}",
-              "*CONTACT OUTPUT, SLAVE=SSPHERE, MASTER=SFLAT", "CFN",
+              "*CONTACT OUTPUT, CPSET=CPBALL", "CFN",
               "*ENERGY OUTPUT", "ALLKE, ALLIE, ALLAE, ALLWK, ETOTAL",
               f"*OUTPUT, FIELD, TIME INTERVAL={dt * 5:.6g}",
               "*NODE OUTPUT", "U, V", "*CONTACT OUTPUT", "CSTRESS"]
