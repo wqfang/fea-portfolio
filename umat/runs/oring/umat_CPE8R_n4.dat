@@ -1,0 +1,353 @@
+
+                        S T E P       1
+
+
+                                INCREMENT     1
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.2000000E-01
+
+       -6.029827E-04 -1.696980E-03  1.326058E-14
+
+                                INCREMENT     2
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.4000000E-01
+
+       -1.257220E-03 -3.747192E-03  4.424367E-14
+
+                                INCREMENT     3
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.6000000E-01
+
+       -1.906938E-03 -5.905997E-03  1.502230E-14
+
+                                INCREMENT     4
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.8000000E-01
+
+       -2.555358E-03 -8.123708E-03  8.014727E-14
+
+                                INCREMENT     5
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.1000000E+00
+
+       -3.207052E-03 -1.035423E-02 -3.064979E-14
+
+                                INCREMENT     6
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.1200000E+00
+
+       -3.850452E-03 -1.266722E-02  7.278703E-14
+
+                                INCREMENT     7
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.1400000E+00
+
+       -4.478777E-03 -1.514740E-02  1.866492E-13
+
+                                INCREMENT     8
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.1600000E+00
+
+       -5.067131E-03 -1.802466E-02  1.185943E-13
+
+                                INCREMENT     9
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.1800000E+00
+
+       -5.635797E-03 -2.107466E-02  1.673000E-13
+
+                                INCREMENT    10
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.2000000E+00
+
+       -6.198085E-03 -2.420045E-02  6.171554E-14
+
+                                INCREMENT    11
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.2200000E+00
+
+       -6.760699E-03 -2.735476E-02 -8.765411E-14
+
+                                INCREMENT    12
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.2400000E+00
+
+       -7.323588E-03 -3.053656E-02 -1.160937E-13
+
+                                INCREMENT    13
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.2600000E+00
+
+       -7.813338E-03 -3.408246E-02  3.477694E-14
+
+                                INCREMENT    14
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.2800000E+00
+
+       -8.281638E-03 -3.771526E-02  1.522874E-13
+
+                                INCREMENT    15
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.3000000E+00
+
+       -8.722586E-03 -4.147391E-02  1.009133E-13
+
+                                INCREMENT    16
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.3200000E+00
+
+       -9.170645E-03 -4.523202E-02  4.123286E-13
+
+                                INCREMENT    17
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.3400000E+00
+
+       -9.600389E-03 -4.906839E-02  2.984046E-13
+
+                                INCREMENT    18
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.3600000E+00
+
+       -1.002073E-02 -5.295927E-02  3.084678E-15
+
+                                INCREMENT    19
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.3800000E+00
+
+       -1.043461E-02 -5.689738E-02  2.707158E-13
+
+                                INCREMENT    20
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.4000000E+00
+
+       -1.083924E-02 -6.088944E-02 -5.839637E-15
+
+                                INCREMENT    21
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.4200000E+00
+
+       -1.127718E-02 -6.503331E-02 -1.030841E-13
+
+                                INCREMENT    22
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.4400000E+00
+
+       -1.172851E-02 -6.920210E-02 -1.682529E-16
+
+                                INCREMENT    23
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.4600000E+00
+
+       -1.218983E-02 -7.337505E-02  2.666910E-15
+
+                                INCREMENT    24
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.4800000E+00
+
+       -1.281779E-02 -7.791055E-02 -2.994221E-14
+
+                                INCREMENT    25
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.5000000E+00
+
+       -1.344554E-02 -8.264835E-02  1.396925E-13
+
+                                INCREMENT    26
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.5200000E+00
+
+       -1.398958E-02 -8.746223E-02  3.885595E-13
+
+                                INCREMENT    27
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.5400000E+00
+
+       -1.450367E-02 -9.258144E-02  6.613335E-14
+
+                                INCREMENT    28
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.5600000E+00
+
+       -1.493083E-02 -9.781722E-02  3.858898E-13
+
+                                INCREMENT    29
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.5800000E+00
+
+       -1.534858E-02 -1.031441E-01  4.116611E-13
+
+                                INCREMENT    30
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.6000000E+00
+
+       -1.574569E-02 -1.085443E-01  3.727952E-13
+
+                                INCREMENT    31
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.6200000E+00
+
+       -1.615969E-02 -1.140083E-01 -8.306797E-14
+
+                                INCREMENT    32
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.6400000E+00
+
+       -1.650697E-02 -1.198199E-01  1.762217E-13
+
+                                INCREMENT    33
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.6600000E+00
+
+       -1.693210E-02 -1.259716E-01  3.041586E-13
+
+                                INCREMENT    34
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.6800000E+00
+
+       -1.736036E-02 -1.322131E-01 -2.100878E-13
+
+                                INCREMENT    35
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.7000000E+00
+
+       -1.780040E-02 -1.385474E-01  2.139167E-13
+
+                                INCREMENT    36
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.7200000E+00
+
+       -1.823516E-02 -1.449581E-01  1.033814E-14
+
+                                INCREMENT    37
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.7400000E+00
+
+       -1.879385E-02 -1.515758E-01  5.740375E-13
+
+                                INCREMENT    38
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.7600000E+00
+
+       -1.934512E-02 -1.583703E-01 -1.883215E-13
+
+                                INCREMENT    39
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.7800000E+00
+
+       -1.984405E-02 -1.652275E-01  6.756199E-13
+
+                                INCREMENT    40
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.8000000E+00
+
+       -2.033395E-02 -1.721530E-01  3.886411E-13
+
+                                INCREMENT    41
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.8200000E+00
+
+       -2.082376E-02 -1.791626E-01  5.144917E-13
+
+                                INCREMENT    42
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.8400000E+00
+
+       -2.136898E-02 -1.864585E-01  2.317918E-14
+
+                                INCREMENT    43
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.8600000E+00
+
+       -2.191487E-02 -1.938917E-01  8.037213E-13
+
+                                INCREMENT    44
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.8800000E+00
+
+       -2.248201E-02 -2.015633E-01 -4.840590E-13
+
+                                INCREMENT    45
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.9000000E+00
+
+       -2.305750E-02 -2.094555E-01  3.381830E-13
+
+                                INCREMENT    46
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.9200000E+00
+
+       -2.364358E-02 -2.177217E-01  6.683637E-13
+
+                                INCREMENT    47
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.9400000E+00
+
+       -2.421530E-02 -2.263805E-01  2.104161E-13
+
+                                INCREMENT    48
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.9600000E+00
+
+       -2.477944E-02 -2.354463E-01  1.934482E-14
+
+                                INCREMENT    49
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.9800000E+00
+
+       -2.534298E-02 -2.448424E-01  5.163244E-13
+
+                                INCREMENT    50
+
+
+ total force (fx,fy,fz) for set NPTOP and time  0.1000000E+01
+
+       -2.592722E-02 -2.545287E-01 -1.542969E-13

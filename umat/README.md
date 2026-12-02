@@ -10,7 +10,7 @@ and Abaqus.
 |---|---|---|
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: CalculiX and Abaqus |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: CalculiX and Abaqus |
-| 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | In progress: fit to Treloar's data done; part model next |
+| 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Fit and O-ring model done in CalculiX; Abaqus cross-check pending |
 
 Units: mm, N, MPa.
 
@@ -424,7 +424,122 @@ points differ from the incompressible curves by at most:
 So K/mu = 1000 represents the incompressible fit to 0.2%. Real rubber is closer
 to K/mu of several thousand, but the closer to incompressible, the more
 fully integrated displacement elements lock volumetrically (CalculiX has no
-hybrid elements), so the part model will check the choice.
+hybrid elements), so the part model checks the choice.
+
+### 2. O-ring cord squeezed between plates (`part/oring.py`)
+
+**Model.** A 2 mm O-ring cord squeezed 25% between two flat plates, the
+standard static seal. Plane strain (the ring diameter is large compared with
+the cord), a quarter of the cross-section with symmetry on both axes, pressed
+down 0.25 mm over 1 s by a steel plate (E = 200 GPa, 6 linear elements).
+Frictionless surface-to-surface penalty contact, K = 1e4 MPa/mm. Rubber: the
+Neo-Hookean fit above (C10 = 0.1894 MPa) with K/mu = 1000. The mesh is an
+O-grid: a square core and two blocks out to the arc, 3 n^2 elements at level n.
+For the relaxation runs the squeeze is held to 40 s with the **illustrative**
+Prony series of Step 2.2, (g, tau) = (0.3, 0.2 s), (0.2, 2 s): no public
+relaxation data were used, so the time scale is not that of a real seal
+compound (whose relaxation runs over hours to years), only the method is.
+
+```bash
+./build_ccx_umat.sh                           # bin/ccx_2.23_umat_neohooke
+./build_ccx_umat.sh --umat src/umat_visco.f   # bin/ccx_2.23_umat_visco
+uv run part/oring.py                          # ~15 min; --report-only re-reads existing results
+```
+
+![O-ring: squeeze force, contact pressure, relaxation](runs/oring/oring.png)
+
+Force per unit length of cord (whole cross-section, both halves), peak contact
+pressure and contact half-width (deformed position of the outermost node in
+contact), all at 25% squeeze:
+
+| Study | Run | Elements | Force (N/mm) | Peak pressure (MPa) | Half-width (mm) |
+|---|---|---|---|---|---|
+| Mesh | CPE8R, level 2 | 12 | 0.5176 | 2.958 | 0.824 |
+| | CPE8R, level 4 | 48 | 0.5091 | 0.522 | 0.630 |
+| | CPE8R, level 8 | 192 | 0.5091 | 0.521 | 0.631 |
+| | **CPE8R, level 16 (reference)** | **768** | **0.5091** | **0.520** | **0.631** |
+| | CPE8R, level 32 | 3,072 | 0.5092 | 0.519 | 0.631 |
+| UMAT vs built-in | CalculiX `*HYPERELASTIC, NEO HOOKE`, CPE8R, level 8 | 192 | 0.5091 | 0.521 | 0.631 |
+| Element | CPE4, level 8 | 192 | 0.6133 | 0.702 | 0.472 |
+| | CPE4, level 16 | 768 | 0.5478 | 0.577 | 0.552 |
+| | CPE8, level 8 | 192 | 0.5094 | 0.531 | 0.631 |
+| | CPE8, level 16 | 768 | 0.5092 | 0.519 | 0.631 |
+| K/mu | 100 | 768 | 0.5029 | 0.517 | 0.628 |
+| | 5000 | 768 | 0.5097 | 0.520 | 0.631 |
+| Penalty (MPa/mm) | 1e3 | 768 | 0.5079 | 0.519 | 0.631 |
+| | 1e5 | 768 | 0.5093 | 0.521 | 0.631 |
+
+- **The force converges fast; the contact pressure needs a finer mesh.** The
+  force is within 0.02% from level 4 (48 elements). The peak pressure moves by
+  0.4% between levels 8 and 32; at level 2 (two elements across the contact)
+  it is six times too high.
+- **The UMAT and CalculiX's built-in Neo-Hookean give the same answer** to every
+  printed digit at the part level too, with contact and large rotation of the
+  contact faces.
+- **Linear full-integration elements lock.** CPE4 is 20% too stiff at level 8
+  and still 8% at level 16, with a 35% high peak pressure and a 25% short
+  contact: in plane strain, nearly incompressible rubber leaves a
+  full-integration linear element too few ways to deform at constant volume.
+  The quadratic elements are free of it here; CPE8 (full integration) needs
+  one more level than CPE8R for the peak pressure. In a code with hybrid
+  elements (Abaqus CPE4H, CPE8H) this is the standard fix; CalculiX has none,
+  so CPE8R is the element to use.
+- **K/mu = 1000 is converged to 0.1%:** 100 gives 1.2% less force, 5000 0.1%
+  more, at a cost: at 5000 CalculiX cut its increments down to 0.005 s and needed
+  88 increments instead of 50 and 2.5 times the run time.
+- **The penalty is stiff enough:** 1e3 MPa/mm loses 0.24% of the force to
+  overclosure, 1e5 changes it by 0.02%.
+
+**Against Lindley's empirical formula.** For a laterally unrestrained O-ring,
+Lindley (1967, *J. Inst. Rubber Industry*) fitted f = E d (1.25 r^1.5 + 50 r^6)
+per unit length of cord, with r the squeeze ratio and E Young's modulus
+(3 mu = 1.136 MPa here). The formula is quoted in sealing references; the
+original paper was not checked.
+
+| Squeeze | FE (N/mm) | Lindley (N/mm) | FE / Lindley |
+|---|---|---|---|
+| 5% | 0.0484 | 0.0318 | 1.52 |
+| 10% | 0.1210 | 0.0900 | 1.35 |
+| 15% | 0.2172 | 0.1663 | 1.31 |
+| 20% | 0.3429 | 0.2614 | 1.31 |
+| 25% | 0.5091 | 0.3828 | 1.33 |
+
+Over the working range of a static seal (10-25% squeeze) the FE force has the
+same shape as Lindley's and is a nearly constant 1.31-1.35 times higher. That
+ratio is close to 4/3 = 1/(1 - nu^2), the plane-strain modulus factor for an
+incompressible material, which suggests the E in the empirical formula acts
+as an effective modulus that absorbs it; this is a hypothesis, not checked
+against the original paper. Below 10% the shapes differ: in plane strain a
+cord flattened by a plate stiffens almost linearly at first (the
+two-dimensional Hertz problem), while Lindley's r^1.5 is a fit to tests on real
+rings.
+
+**Relaxation of the sealing force (CPE8R, level 16):**
+
+| Quantity | End of squeeze (t = 1 s) | t = 40 s | Elastic bounds |
+|---|---|---|---|
+| Force (N/mm) | 0.3796 | 0.2548 | instantaneous C10: 0.5091; long-term C10 (1 - sum g): 0.2546 |
+| Peak contact pressure (MPa) | 0.368 | 0.260 | 0.520; 0.260 |
+
+- **The force is already 25% below the instantaneous elastic value at the end
+  of the 1 s squeeze**, because the 0.2 s term relaxes while the seal is being
+  compressed, and it then decays to the long-term elastic solution, as it
+  must: 0.2548 against 0.2546 N/mm (0.07%, most likely CalculiX's default
+  force-residual tolerance). The peak contact pressure follows, from 0.368 to
+  0.260 MPa, half the instantaneous elastic value.
+- **This is the quantity a seal designer needs**: the sealing force left after
+  relaxation, here half the initial value with this Prony series. With a
+  compound's measured relaxation spectrum the same model gives the long-term
+  sealing force directly.
+
+### 3. Abaqus cross-check (built-in model)
+
+`part/oring.py` writes Abaqus decks with the built-in Neo-Hookean (and
+`*VISCOELASTIC` for the relaxation runs) to `runs/oring/abaqus/`, on meshes under
+the 1,000-node cap: CPE8RH at levels 4 and 8 and CPE4H at level 8 (hybrid
+elements, which Abaqus requires for K/mu = 1000), elastic and viscoelastic,
+with `run_all.bat`. Pending: run them on the VM, copy the `.dat` files back,
+and run `uv run part/oring.py --report-only --collect-abaqus`.
 
 ## Build and run
 
@@ -439,6 +554,7 @@ uv run tests/test_visco_point.py             # seconds
 uv run tests/single_element_visco.py         # ~20 s
 uv run tests/abaqus_formulation_check.py     # needs the Abaqus .dat files
 uv run calibration/fit_treloar.py            # Step 2.3 fit to Treloar's data
+uv run part/oring.py                         # Step 2.3 O-ring, ~15 min
 ```
 
 `build_ccx_umat.sh` mirrors the Homebrew formula (same sources, patches and
