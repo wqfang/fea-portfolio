@@ -554,6 +554,77 @@ mixed-mode energy, no damage in compression):
 | Sub-step | Content | Status |
 |---|---|---|
 | 1 | Cohesive UMAT: material point and single element against an independent implementation; Abaqus single-element decks | Done in CalculiX; Abaqus decks ready |
-| 2 | Double cantilever beam (mode I): force-opening curve and crack growth against beam theory, CalculiX + UMAT and Abaqus | Next |
-| 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Planned |
+| 2 | Double cantilever beam (mode I): force-opening curve and crack growth against beam theory and LEFM | Done (CalculiX) |
+| 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Next |
 | 4 | Drop with debonding: damage along the band, drop height at damage initiation and at first separation, for a range of strengths; Abaqus/Explicit cross-check | Planned |
+
+### Double cantilever beam (`dcb.py`)
+
+Two aluminium arms (E = 70 GPa, nu = 0.33), 2 mm thick and 100 mm long, bonded by
+the cohesive layer (0.15 mm, the step 2.4 test constants: Kn = 200 N/mm^3, GIC =
+0.3 N/mm) except over a 30 mm precrack, pulled apart through a pin at mid-height of
+each arm. Plane strain, half model about the middle of the layer: one arm (C3D8I, 4
+layers) on a half-thickness cohesive layer whose lower face is held at u_z = 0.
+
+**References**, per unit width (EI = E' h^3 / 12, E' = E / (1 - nu^2)):
+
+- **Beam on an elastic foundation** (Kanninen, 1973): the bonded part of the arm rests
+  on the layer, a spring foundation of modulus k = 2 Kn per unit length,
+  lambda = (k / 4 EI)^(1/4), 1/lambda = 4.78 mm. The opening of the specimen is
+  Delta = P C(a), C = 2 / (3 EI) [(a + 1/lambda)^3 + 1 / (2 lambda^3)].
+- **Linear elastic fracture mechanics (LEFM)** with that compliance: the crack grows
+  when G = P^2 (a + 1/lambda)^2 / EI reaches GIC, which gives the load-opening curve
+  during growth. Simple beam theory (a rigid foundation) is shown for contrast: at
+  a0 it is 56% stiffer and predicts a 16% higher peak load.
+- **Energy balance.** A damaging layer unloads to the origin, so the energy dissipated
+  at any point of the test is exactly int P dDelta - P Delta / 2. It must equal GIC
+  times the crack advance, plus what the partly damaged zone ahead of the crack has
+  already absorbed.
+
+![DCB: load against opening, crack advance, damage along the bond](runs/dcb/dcb.png)
+
+| Elements along the bond | TN (MPa) | Peak load (N/mm) | vs LEFM peak (3.604) | Damaged zone at the end | Crack advance: failed length / energy (mm) | Load vs LEFM during growth |
+|---|---|---|---|---|---|---|
+| 1 mm | 2 | 3.070 | -14.8% | 9.5 mm | 30.0 / 33.5 | within 0.54% |
+| 0.5 mm | 2 | 3.068 | -14.9% | 9.8 mm | 30.0 / 33.5 | within 0.44% |
+| 0.25 mm | 2 | 3.068 | -14.9% | 9.9 mm | 29.8 / 33.5 | within 0.42% |
+| 0.25 mm | 5 | 3.389 | -6.0% | 3.9 mm | 33.8 / 35.5 | within 0.30% |
+| 0.25 mm | 10 | 3.579 | -0.7% | 0.4 mm | 35.8 / 36.1 | within 0.74% |
+
+"During growth" is the second half of the test, openings from 4 to 8 mm.
+
+- **Once the crack grows, the cohesive layer reproduces LEFM within 0.3 to 0.7%**, at
+  every strength and mesh. The initial stiffness is within 0.7% of the beam on the
+  elastic foundation.
+- **The peak load depends on the strength, as cohesive-zone theory says it should.**
+  At the same GIC, a weak bond (2 MPa) develops a 10 mm damaged zone, comparable with
+  the 35 mm crack, and peaks 15% below LEFM; at 10 MPa the zone is 0.4 mm and the peak
+  is within 0.7% of LEFM. LEFM needs a zone small against the crack; a weak, tough
+  adhesive, such as a tape, does not satisfy that, which is why the drop model uses
+  the cohesive law rather than a fracture-mechanics criterion.
+- **The energy balance closes.** The dissipated energy, divided by GIC, equals the
+  fully failed length plus a share of the damaged zone: 36.1 against 35.8 mm at
+  10 MPa, 33.5 against 29.8 mm at 2 MPa, where the zone is 10 mm long.
+- **Mesh:** 1 mm elements (10 in the damaged zone) already give the peak within 0.08%.
+- **The strong layer needs viscous regularization.** At 10 MPa the static solution
+  stops converging at crack initiation. A viscosity of 1e-4 of the test duration (4%
+  of one increment) lets it converge, and its energy balance still closes.
+
+**Two pitfalls found on the way:**
+
+- **Load through a pin, not the whole end face.** Prescribing the opening on every node
+  of the arm's end face made the arm 15% too stiff at the largest opening. With large
+  deflection the rotating face must shorten in projected height by h (1 - cos theta),
+  and the prescribed displacement forbids it. A cantilever checked against the exact
+  elastica shows it: under an end force CalculiX is within 0.25% (C3D20R and C3D8I),
+  with the end face displaced 12 to 18% too stiff (C3D20R, C3D20, C3D8I) at a
+  deflection of 6% of the length, where the elastica stiffens by 0.4%.
+- **CalculiX uses one print frequency for every `.dat` request of a step.** A
+  `FREQUENCY=20` on the damage print also thinned the force print to every 20th
+  increment; the runs print every increment.
+
+```bash
+(cd ../umat && ./build_ccx_umat.sh --umat src/umat_cohesive.f)   # bin/ccx_2.23_umat_cohesive
+uv run dcb.py                    # 5 runs, about 9 min
+uv run dcb.py --report-only
+```

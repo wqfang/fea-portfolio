@@ -128,7 +128,7 @@ CalculiX runs implicit dynamics; Abaqus runs Standard (implicit) and Explicit.
 | 3.1 | 20 mm steel ball on a thick glass block, axisymmetric, against Hertz impact theory | Done: CalculiX peak force +1.5%, contact time -1%, rebound speed = impact speed; Abaqus/Standard within 1.4% of CalculiX, Explicit within 1.1% of Hertz |
 | 3.2 | Ball on a 0.6 mm cover glass bonded to a frame by an adhesive band | Done: 10 to 50 cm drops, 524 to 1,324 MPa peak back-face stress, 17 to 20% above the quasi-static estimate; Abaqus/Explicit agrees (force within 4.3%, stress at the same point within 3 to 7%) |
 | 3.3 | Studies: drop height, adhesive modulus, support; mesh, time step, energy balance | CalculiX done: a 100x stiffer adhesive raises the peak stress 32%, a 4x wider band 17%; the drop is 14 to 27% above the quasi-static estimate in every case |
-| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer (CalculiX cohesive UMAT, Abaqus cohesive elements) | In progress: cohesive UMAT verified at the material point and in a single element |
+| 3.4 | Adhesive debonding: the adhesive band as a cohesive layer (CalculiX cohesive UMAT, Abaqus cohesive elements) | In progress: cohesive UMAT verified at the material point, in a single element and in a DCB against LEFM (within 0.7% during crack growth) |
 
 - **Solver pitfall:** CalculiX (2.21 and 2.23) gets dynamics with
   axisymmetric elements wrong: initial velocities are ignored and a free body
@@ -195,6 +195,7 @@ impact/                          Project 3
   cover_glass.py                 step 3.2, ball drop on the cover glass (CalculiX, Abaqus/Explicit decks)
   abaqus_extract_cover_glass.py  .odb to CSV for the Abaqus/Explicit drops
   mesh_check.py                  step 3.3, plate stiffness for each mesh parameter
+  dcb.py                         step 3.4, double cantilever beam with the cohesive UMAT
   sketch_cover_glass.py          problem, model and mechanism illustrations
   animate_drop.py                drop animation (GIF, MP4) from the CalculiX results
   revolve.py                     axisymmetric mesh to 3D wedge for CalculiX dynamics
