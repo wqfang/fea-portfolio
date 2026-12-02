@@ -10,7 +10,7 @@ and Abaqus.
 |---|---|---|
 | 2.1 | Compressible Neo-Hookean hyperelasticity | Done: CalculiX and Abaqus |
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: CalculiX and Abaqus |
-| 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Fit and O-ring model done in CalculiX; Abaqus cross-check pending |
+| 2.3 | Part-level model (e.g. button dome or O-ring) and parameter fit to test data | Done: CalculiX and Abaqus |
 
 Units: mm, N, MPa.
 
@@ -538,8 +538,44 @@ rings.
 `*VISCOELASTIC` for the relaxation runs) to `runs/oring/abaqus/`, on meshes under
 the 1,000-node cap: CPE8RH at levels 4 and 8 and CPE4H at level 8 (hybrid
 elements, which Abaqus requires for K/mu = 1000), elastic and viscoelastic,
-with `run_all.bat`. Pending: run them on the VM, copy the `.dat` files back,
-and run `uv run part/oring.py --report-only --collect-abaqus`.
+with `run_all.bat`. Abaqus/Standard Learning Edition 2026; every run completes
+with the fixed increments of the CalculiX runs (50 in the squeeze, 195 in the
+hold). `uv run part/oring.py --report-only --collect-abaqus` reads the `.dat`
+files and adds Abaqus to the table and the plot.
+
+At 25% squeeze, end of the 1 s squeeze (viscoelastic) or the elastic step:
+
+| Model | Abaqus | Abaqus f (N/mm) | Abaqus p_max (MPa) | CalculiX f (N/mm), converged CPE8R level 32 | Difference in f |
+|---|---|---|---|---|---|
+| Elastic | CPE8RH, level 4 (183 nodes) | 0.5070 | 0.5239 | 0.50915 | -0.42% |
+| Elastic | CPE8RH, level 8 (639 nodes) | 0.5086 | 0.5207 | 0.50915 | -0.11% |
+| Elastic | CPE4H, level 8 (231 nodes) | 0.5046 | 0.5181 | 0.50915 | -0.89% |
+| Viscoelastic, t = 1 s | CPE8RH, level 8 | 0.3790 | 0.3679 | 0.37960 (level 16) | -0.16% |
+| Viscoelastic, t = 40 s | CPE8RH, level 8 | 0.2546 | 0.2605 | 0.25478 (level 16) | -0.07% |
+
+- **Abaqus's built-in model and the CalculiX UMAT give the same seal.** The
+  difference in force is 0.1% on the finest mesh Abaqus allows, and the peak
+  contact pressure agrees to 0.1% (0.5207 against 0.5213 MPa for CalculiX at
+  level 8). Over the whole relaxation history the level-8 Abaqus force stays
+  within 0.15% of CalculiX after the squeeze and within 0.42% during it; the
+  largest relative difference is at t = 0.2 s, where the force is only 0.04
+  N/mm and contact is just forming. The plot overlays the Abaqus histories.
+- **The remaining difference is the Abaqus mesh, not the material.** Abaqus
+  converges from below (0.5070 at level 4, 0.5086 at level 8). If the error
+  falls as h^2, Richardson extrapolation of these two gives 0.5091, the
+  CalculiX converged value; the 4-digit print limits how far this can be
+  pushed, and Abaqus cannot run level 16 (2,415 nodes) under the node cap.
+  The CalculiX CPE8R force changes by less than 0.02% from level 4 to level
+  32, so the hybrid element is the one still converging at these meshes.
+- **The hybrid linear element does not lock.** Abaqus CPE4H at level 8 is 0.9%
+  below the converged force, while CalculiX's CPE4 on the same mesh is 20%
+  above it. This is the locking found in section 2, removed by the pressure
+  field; CalculiX has no hybrid elements, so there the remedy is the
+  quadratic element.
+- **Relaxation matches as well.** Both codes reach the long-term elastic
+  force, 0.2546 N/mm, by 40 s (Abaqus 0.2546, CalculiX 0.25478 at level 16),
+  which together with the single-element results of step 2.2 checks the
+  viscoelastic UMAT at part level with contact.
 
 ## Build and run
 

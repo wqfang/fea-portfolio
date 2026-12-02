@@ -15,3 +15,9 @@ penalty,umat_CPE8R_n16_kpen1e3,ccx,CPE8R,16,768,2415,1000,1000.0,0.5079212,0.519
 penalty,umat_CPE8R_n16_kpen1e5,ccx,CPE8R,16,768,2415,1000,100000.0,0.5092568,0.52057,0.6311803330196023,,
 visco,umat_visco_CPE8R_n16,ccx,CPE8R,16,768,2415,1000,10000.0,0.3795954,0.368054,0.6330429330196023,0.2547774,0.259491
 long_term,umat_CPE8R_n16_longterm,ccx,CPE8R,16,768,2415,1000,10000.0,0.2546018,0.260251,0.6311766330196023,,
+abaqus,builtin_CPE8RH_n4,abaqus,CPE8RH,4,,,,,0.507,0.5239,,,
+abaqus,builtin_CPE8RH_n8,abaqus,CPE8RH,8,,,,,0.5086,0.5207,,,
+abaqus,builtin_CPE4H_n8,abaqus,CPE4H,8,,,,,0.5046,0.5181,,,
+abaqus,builtin_visco_CPE8RH_n4,abaqus,CPE8RH,4,,,,,0.3776,0.3695,,0.2536,0.2621
+abaqus,builtin_visco_CPE8RH_n8,abaqus,CPE8RH,8,,,,,0.379,0.3679,,0.2546,0.2605
+abaqus,builtin_visco_CPE4H_n8,abaqus,CPE4H,8,,,,,0.3758,0.3661,,0.2526,0.2592
