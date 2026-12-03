@@ -18,31 +18,37 @@ Units: mm, tonne, s, N, MPa.
 
 ## Step 3.1: Hertz impact on a glass block (`hertz_impact.py`)
 
-A 20 mm steel ball (E = 210 GPa, nu = 0.30) hits an aluminosilicate glass block
-(E = 71.5 GPa, nu = 0.22, density 2.42 g/cm^3) at v0, frictionless and linear
+A 20 mm steel ball ($E = 210$ GPa, $\nu = 0.30$) hits an aluminosilicate glass block
+($E = 71.5$ GPa, $\nu = 0.22$, density 2.42 g/cm³) at $v_0$, frictionless and linear
 elastic. Quasi-static Hertz impact theory (Johnson, *Contact Mechanics*, sec. 11.4):
 
-    1/E* = (1 - nu_b^2)/E_b + (1 - nu_g^2)/E_g            E* = 56.7 GPa
-    delta_m = (15 m v0^2 / (16 E* R^0.5))^(2/5)            maximum approach
-    F_m = 4/3 E* R^0.5 delta_m^(3/2)                       peak force
-    t_c = 2.9432 delta_m / v0                              contact duration
+```math
+\begin{aligned}
+\frac{1}{E^\ast} &= \frac{1 - \nu_b^2}{E_b} + \frac{1 - \nu_g^2}{E_g}, \qquad E^\ast = 56.7\ \text{GPa} \\
+\delta_m &= \left(\frac{15\,m\,v_0^2}{16\,E^\ast R^{1/2}}\right)^{2/5} && \text{maximum approach} \\
+F_m &= \tfrac43\,E^\ast R^{1/2}\,\delta_m^{3/2} && \text{peak force} \\
+t_c &= 2.9432\,\frac{\delta_m}{v_0} && \text{contact duration}
+\end{aligned}
+```
 
-At 1 m/s: F_m = 1317 N, t_c = 91.8 us, contact radius at peak a_m = 0.559 mm.
+with $m$ and $R$ the ball's mass and radius, $b$ the ball and $g$ the glass.
+
+At 1 m/s: $F_m = 1317$ N, $t_c = 91.8$ us, contact radius at peak $a_m = 0.559$ mm.
 
 **Model.** The sphere-on-flat O-grid mesh of the static Hertz benchmark
 (`verification/hertz_contact.py`), with penalty contact (1e8 MPa/mm). The ball
-is the lens of the sphere within R of the contact point, with its density raised
+is the lens of the sphere within $R$ of the contact point, with its density raised
 so the lens carries the whole ball's mass (elastic waves cross the lens in about
 3 us, much faster than the 92 us contact, so it moves as a rigid mass behind a
 Hertzian contact, as the theory assumes). The block is the half-space cut off at
-radius 4R and held axially on that boundary. 200 time increments per contact
+radius $4R$ and held axially on that boundary. 200 time increments per contact
 duration.
 
 ![Hertz impact summary](runs/hertz_impact/hertz_impact_summary.png)
 
 ### Results (CalculiX, 1 m/s)
 
-| Mesh | a_m / h | Peak force | Contact time | Rebound speed / v0 | a at peak | p0 at peak |
+| Mesh | $a_m/h$ | Peak force | Contact time | Rebound speed / $v_0$ | $a$ at peak | $p_0$ at peak |
 |---|---|---|---|---|---|---|
 | Quadratic, level 1 | 4 | +1.85% | -3.0% | 1.0000 | -15.9% | +63% |
 | Quadratic, level 2 | 8 | +1.50% | -1.5% | 1.0000 | -4.1% | +5.9% |
@@ -51,16 +57,16 @@ duration.
 | Linear, level 2 | 8 | +3.3% | -2.5% | 0.9974 | +2.4% | +7.8% |
 | Linear, level 3 | 12 | +2.2% | -2.0% | 0.9974 | +2.5% | +3.3% |
 
-"a at peak" and "p0 at peak" compare the contact radius and peak pressure with
+"$`a`$ at peak" and "$`p_0`$ at peak" compare the contact radius and peak pressure with
 static Hertz *at the measured peak force*, the size-independent check from the
-static benchmark. The contact time is resolved to one increment (0.5% of t_c).
+static benchmark. The contact time is resolved to one increment (0.5% of $t_c$).
 The study was run with CalculiX 2.21; re-running quadratic level 2 with 2.23
 gives the identical force history (all 261 points equal).
 
 **Checks on the numerics (quadratic, level 2):**
 - **Time step:** 100, 200 and 400 increments per contact give peak forces of
   +1.49%, +1.50% and +1.52%: converged.
-- **Momentum and energy:** the rebound speed from the contact impulse equals v0
+- **Momentum and energy:** the rebound speed from the contact impulse equals $v_0$
   to 4 digits (0.9998 at 2 m/s): almost none of the impact energy is left behind
   as vibration of the block, as Hertz theory assumes. (The block's far boundary
   is fixed, so waves reflect rather than radiate away; at about 5.4 mm/us they
@@ -74,15 +80,15 @@ gives the identical force history (all 261 points equal).
   contact radius).
 - **The residual +1.5% in peak force is the finite domain, not the mesh.** It
   stops changing with mesh refinement (1.85, 1.50, 1.45%) and with time step,
-  but falls as the block grows: +1.99%, +1.50% and +1.00% for block radius 2R,
-  4R and 8R. As in the static benchmark, cutting the half-space off at a fixed
+  but falls as the block grows: +1.99%, +1.50% and +1.00% for block radius $2R$,
+  $4R$ and $8R$. As in the static benchmark, cutting the half-space off at a fixed
   boundary removes compliance, so the contact is slightly stiffer: higher peak
   force, shorter contact. It also grows with impact speed (+1.18, +1.50, +2.00%
   at 0.5, 1, 2 m/s), because a bigger contact sees both cut-off boundaries as
   relatively closer.
 - **Mass bookkeeping matters.** Computing the ball's volume from straight-sided
   element outlines underestimates the curved quadratic mesh by 1.8%, which made
-  the ball too heavy: the rebound came out at 1.035 v0, a non-physical energy
+  the ball too heavy: the rebound came out at 1.035 $v_0$, a non-physical energy
   gain. Integrating the volume with the element shape functions fixed it. The
   impulse-based rebound speed is a cheap, sharp check of a dynamic model's mass.
 
@@ -134,10 +140,10 @@ five cases under the Learning Edition's 1,000-node cap to
 
 ![Hertz impact: CalculiX, Abaqus/Standard and Abaqus/Explicit](runs/hertz_impact/hertz_impact_abaqus.png)
 
-At 1 m/s, against Hertz (F_m = 1317 N, t_c = 91.8 us); contact radius and peak
+At 1 m/s, against Hertz ($F_m = 1317$ N, $t_c = 91.8$ us); contact radius and peak
 pressure at the measured peak force, against static Hertz at that force:
 
-| Mesh | Code | Peak force | Contact time | Rebound / v0 | Contact radius | Peak pressure |
+| Mesh | Code | Peak force | Contact time | Rebound / $v_0$ | Contact radius | Peak pressure |
 |---|---|---|---|---|---|---|
 | CAX8, level 1 (512 nodes) | CalculiX | +1.85% | -3.0% | 1.0000 | -15.9% | +63% |
 | | Abaqus/Standard | +1.50% | -1.0% | 0.9999 | +5.6% | -0.6% |
@@ -162,7 +168,7 @@ contact to fit the pressure.
 - **The contact pressure is where the codes differ.** On the quadratic level 1 mesh
   (4 elements across the contact radius) Abaqus is within 1% of the Hertz peak
   pressure and follows the Hertz ellipse; CalculiX gives zero at the first two
-  nodes and 2.4 p0 at the third (figure, right), the same corner/midside
+  nodes and $2.4 p_0$ at the third (figure, right), the same corner/midside
   oscillation of quadratic surface-to-surface contact as in the static Hertz
   benchmark (`verification/README.md`). The force, the integral of the pressure,
   is not affected, and on the finer mesh the CalculiX profile settles (+5.9%).
@@ -173,7 +179,7 @@ contact to fit the pressure.
   penalty stiffness instead of 1e8 MPa/mm. That offsets the +1.5% stiffening of
   the finite block that the implicit runs show. Its energy checks are clean:
   artificial (hourglass) energy 0.47% and 0.11% of the impact energy, total
-  energy drift 0.001%, rebound 0.998 and 0.9997 v0.
+  energy drift 0.001%, rebound 0.998 and 0.9997 $v_0$.
 
 To rerun: copy the folder to the VM, run `run_all.bat`, copy back the `.dat` and
 `*_history.csv` files, then run `uv run hertz_impact.py --elements CAX8 CAX4
@@ -183,17 +189,17 @@ To rerun: copy the folder to the VM, run `run_all.bat`, copy back the `.dat` and
 ## Step 3.2: ball drop on a cover glass (`cover_glass.py`)
 
 The 20 mm steel ball (32.9 g) falls on the centre of a 70 x 150 x 0.6 mm
-aluminosilicate cover glass from 10 to 50 cm (v0 = sqrt(2 g h) = 1.40 to 3.13 m/s).
+aluminosilicate cover glass from 10 to 50 cm ($v_0 = \sqrt{2gh}$ = 1.40 to 3.13 m/s).
 The glass is bonded along all four edges, on its back face, by a 2 mm wide,
 0.15 mm thick adhesive band to a fixed frame. The adhesive is Neo-Hookean
-with a small-strain modulus of 10 MPa and nu = 0.45 (C10 = 1.72 MPa,
-D1 = 0.06 /MPa). The output that matters for the product is the **maximum
+with a small-strain modulus of 10 MPa and $\nu = 0.45$ ($C_{10} = 1.72$ MPa,
+$D_1 = 0.06$ /MPa). The output that matters for the product is the **maximum
 principal stress on the back face under the impact**, where thin cover glass
 breaks in a ball drop.
 
 ![Problem: section, plan and edge detail](figures/cover_glass_problem.png)
 
-**Model.** Quarter model (symmetry about x = 0 and y = 0), large deflection,
+**Model.** Quarter model (symmetry about $x = 0$ and $y = 0$), large deflection,
 frictionless penalty contact (1e7 MPa/mm). CalculiX mesh (level 1): C3D8I
 (incompatible modes, for bending) with 4 elements through the glass thickness,
 28 x 42 in plane, graded from 0.1 mm at the impact point to 3 mm at the edges,
@@ -215,22 +221,22 @@ and the plate's bending, not the local contact, governs the response.
 
 - **Infinite plate.** Until bending waves reflected from the supports return to
   the impact point, the plate cannot "see" its edges and acts as a dashpot. A
-  point force moving at v on an infinite plate needs F = 8 sqrt(D rho h) v
-  (Zener, 1941), with D = E h^3 / 12(1 - nu^2) = 1,352 N mm: 15.7 N at 10 cm,
+  point force moving at $v$ on an infinite plate needs $F = 8 v \sqrt{D \rho h}$
+  (Zener, 1941), with $D = \frac{E h^3}{12(1 - \nu^2)}$ = 1,352 N mm: 15.7 N at 10 cm,
   35.1 N at 50 cm. This is the early force, not the peak.
-- **Quasi-static.** The static run gives the force F(d) and back-face stress
-  against the ball's travel d. Setting the work, int F dd, equal to the drop
-  energy m g h gives the peak force and stress if the plate deformed in its
+- **Quasi-static.** The static run gives the force $F(d)$ and back-face stress
+  against the ball's travel $d$. Setting the work, $\int F \mathrm{d}d$, equal to the drop
+  energy $mgh$ gives the peak force and stress if the plate deformed in its
   static shape at every instant, i.e. without plate inertia.
 
 The static stiffness starts at **30 N/mm**, between the simply supported
 (17 N/mm) and clamped (38 N/mm) values for a 70 x 150 mm plate under a centre
-point load (Timoshenko and Woinowsky-Krieger, tables for b/a = 2): the 2 mm
+point load (Timoshenko and Woinowsky-Krieger, tables for $b/a = 2$): the 2 mm
 adhesive band is a soft clamp. Then the plate stiffens steadily as the glass
 starts to stretch as a membrane as well as bend: 40 N at 1 mm, 119 N at 2 mm,
 250 N at 3 mm (5 times the thickness), 530 N at 4.4 mm.
 
-| Drop | v0 | Quasi-static force | Ball travel | Back-face sigma_1 | Infinite-plate force |
+| Drop | $v_0$ | Quasi-static force | Ball travel | Back-face $\sigma_1$ | Infinite-plate force |
 |---|---|---|---|---|---|
 | 10 cm | 1.40 m/s | 58.7 N | 1.30 mm | 446 MPa | 15.7 N |
 | 20 cm | 1.98 m/s | 93.1 N | 1.73 mm | 662 MPa | 22.2 N |
@@ -261,12 +267,12 @@ scale), with the contact force as the arrow (`uv run animate_drop.py`; also as
 
 ![Cover glass drop](runs/cover_glass/cover_glass.png)
 
-| Drop | Peak force | vs quasi-static | Peak back-face sigma_1 | vs quasi-static | Max deflection | Contact time | Rebound | Energy error |
+| Drop | Peak force | vs quasi-static | Peak back-face $\sigma_1$ | vs quasi-static | Max deflection | Contact time | Rebound | Energy error |
 |---|---|---|---|---|---|---|---|---|
-| 10 cm | 72.4 N at 1.25 ms | +23% | 524 MPa | +17% | 1.28 mm | 2.93 ms | 0.971 v0 | 0.5% |
-| 10 cm, fixed 5 us | 70.5 N at 1.22 ms | +20% | 516 MPa | +16% | 1.28 mm | 2.95 ms | 0.969 v0 | 0.3% |
-| 30 cm | 146.6 N at 1.12 ms | +20% | 971 MPa | +17% | 2.00 mm | 2.66 ms | 0.971 v0 | 0.5% |
-| 50 cm | 213.7 N at 1.11 ms | +23% | 1,324 MPa | +20% | 2.43 mm | 2.28 ms | 0.963 v0 | 0.4% |
+| 10 cm | 72.4 N at 1.25 ms | +23% | 524 MPa | +17% | 1.28 mm | 2.93 ms | 0.971 $v_0$ | 0.5% |
+| 10 cm, fixed 5 us | 70.5 N at 1.22 ms | +20% | 516 MPa | +16% | 1.28 mm | 2.95 ms | 0.969 $v_0$ | 0.3% |
+| 30 cm | 146.6 N at 1.12 ms | +20% | 971 MPa | +17% | 2.00 mm | 2.66 ms | 0.971 $v_0$ | 0.5% |
+| 50 cm | 213.7 N at 1.11 ms | +23% | 1,324 MPa | +20% | 2.43 mm | 2.28 ms | 0.963 $v_0$ | 0.4% |
 
 Forces are for the whole ball (four times the quarter model). Max deflection is
 the back face at the centre. The energy error is the largest deviation of the
@@ -296,7 +302,7 @@ total (ball, glass and adhesive, kinetic plus strain) from the drop energy.
   plate stiffens.
 - **The adhesive is part of the structure.** At 50 cm it stores up to 45 of the
   161 N mm of drop energy (28%).
-- **The ball rebounds at 0.96 to 0.97 v0**, so 93% of the energy goes back to
+- **The ball rebounds at 0.96 to 0.97 $v_0$**, so 93% of the energy goes back to
   the ball and about 7% is left as vibration of the glass.
 - **Numerics:** the energy balance holds within 0.5%, and fixed 5 us increments
   change the peak force by 2.6% and the peak stress by 1.5% against automatic
@@ -357,28 +363,28 @@ the step, and a history `*CONTACT OUTPUT` takes a `CPSET`, not `SLAVE`/`MASTER`.
 
 ![CalculiX vs Abaqus/Explicit: contact force and back-face stress](runs/cover_glass/cover_glass_abaqus.png)
 
-Whole-ball force; stress at x = y = 0.2 mm on the back face, the centroid of
+Whole-ball force; stress at $x = y = 0.2$ mm on the back face, the centroid of
 Abaqus's centre element, where Abaqus reports it (see below). CalculiX level 0
 is the Abaqus mesh with one C3D8I layer through the glass.
 
-| Drop | Model | Peak force (N) | Max deflection (mm) | Peak sigma_1 at (0.2, 0.2) mm (MPa) | Contact time (ms) | Rebound | Energy |
+| Drop | Model | Peak force (N) | Max deflection (mm) | Peak $\sigma_1$ at (0.2, 0.2) mm (MPa) | Contact time (ms) | Rebound | Energy |
 |---|---|---|---|---|---|---|---|
-| 10 cm | CalculiX, level 1 | 72.4 | 1.280 | 484 | 2.93 | 0.971 v0 | drift 0.49% |
-| | CalculiX, level 0 | 70.4 | 1.274 | 434 | 2.90 | 0.979 v0 | drift 0.41% |
-| | **Abaqus/Explicit, level 0** | **69.3** | **1.279** | **470** | **2.95** | **0.969 v0** | artificial 2.6%, drift 0.15% |
-| 30 cm | CalculiX, level 1 | 146.6 | 1.998 | 896 | 2.66 | 0.971 v0 | drift 0.46% |
-| | CalculiX, level 0 | 152.8 | 1.991 | 811 | 2.54 | 0.971 v0 | drift 0.45% |
-| | **Abaqus/Explicit, level 0** | **146.4** | **1.996** | **859** | **2.66** | **0.968 v0** | artificial 2.8%, drift 0.12% |
-| 50 cm | CalculiX, level 1 | 213.7 | 2.427 | 1,225 | 2.28 | 0.963 v0 | drift 0.41% |
-| | CalculiX, level 0 | 211.2 | 2.419 | 1,060 | 2.49 | 0.973 v0 | drift 0.49% |
-| | **Abaqus/Explicit, level 0** | **207.7** | **2.423** | **1,145** | **2.51** | **0.961 v0** | artificial 3.0%, drift 0.13% |
+| 10 cm | CalculiX, level 1 | 72.4 | 1.280 | 484 | 2.93 | 0.971 $v_0$ | drift 0.49% |
+| | CalculiX, level 0 | 70.4 | 1.274 | 434 | 2.90 | 0.979 $v_0$ | drift 0.41% |
+| | **Abaqus/Explicit, level 0** | **69.3** | **1.279** | **470** | **2.95** | **0.969 $v_0$** | artificial 2.6%, drift 0.15% |
+| 30 cm | CalculiX, level 1 | 146.6 | 1.998 | 896 | 2.66 | 0.971 $v_0$ | drift 0.46% |
+| | CalculiX, level 0 | 152.8 | 1.991 | 811 | 2.54 | 0.971 $v_0$ | drift 0.45% |
+| | **Abaqus/Explicit, level 0** | **146.4** | **1.996** | **859** | **2.66** | **0.968 $v_0$** | artificial 2.8%, drift 0.12% |
+| 50 cm | CalculiX, level 1 | 213.7 | 2.427 | 1,225 | 2.28 | 0.963 $v_0$ | drift 0.41% |
+| | CalculiX, level 0 | 211.2 | 2.419 | 1,060 | 2.49 | 0.973 $v_0$ | drift 0.49% |
+| | **Abaqus/Explicit, level 0** | **207.7** | **2.423** | **1,145** | **2.51** | **0.961 $v_0$** | artificial 3.0%, drift 0.13% |
 
 Energies are in percent of the impact energy; "artificial" is Abaqus's ALLAE, the
 hourglass control energy of the reduced-integration elements.
 
 - **The two codes give the same impact.** The force histories overlay through the
   whole contact; Abaqus's peak force is within 0.1 to 4.3% of CalculiX level 1,
-  the centre deflection within 0.2%, and the rebound speed within 0.003 v0.
+  the centre deflection within 0.2%, and the rebound speed within 0.003 $v_0$.
 - **Compare stress at the same point.** Abaqus writes the stress of the centre
   element at its one integration point, its centroid, 0.2 mm from the impact
   point in x and y. The stress under the ball falls steeply (mechanism figure in
@@ -438,31 +444,31 @@ uv run animate_drop.py --mp4                                      # 50 cm drop a
 ## Step 3.3: studies
 
 Each variant of the step 3.2 model has a static run (the quasi-static estimate at
-every height) and a 30 cm drop; the reference model (adhesive E = 10 MPa, 2 mm
+every height) and a 30 cm drop; the reference model (adhesive $E = 10$ MPa, 2 mm
 band, level 1 mesh) is also dropped from 10 to 50 cm.
 
 ![Peak back-face stress against drop height for each study](runs/cover_glass/cover_glass_study.png)
 
-| Model | Drop | Peak force (N) | Peak back-face sigma_1 (MPa) | Quasi-static sigma_1 (MPa) | Drop / quasi-static | Contact time (ms) | Rebound |
+| Model | Drop | Peak force (N) | Peak back-face $\sigma_1$ (MPa) | Quasi-static $\sigma_1$ (MPa) | Drop / quasi-static | Contact time (ms) | Rebound |
 |---|---|---|---|---|---|---|---|
-| Reference | 10 cm | 72.4 | 524 | 446 | 1.17 | 2.93 | 0.971 v0 |
-| | 20 cm | 110.2 | 756 | 662 | 1.14 | 2.71 | 0.971 v0 |
-| | 30 cm | 146.6 | 971 | 833 | 1.17 | 2.66 | 0.971 v0 |
-| | 40 cm | 181.6 | 1,159 | 978 | 1.19 | 2.62 | 0.964 v0 |
-| | 50 cm | 213.7 | 1,324 | 1,107 | 1.20 | 2.28 | 0.963 v0 |
-| Adhesive E = 1 MPa | 30 cm | 132.3 | 897 | 729 | 1.23 | 3.10 | 0.959 v0 |
-| Adhesive E = 100 MPa | 30 cm | 190.8 | 1,180 | 1,007 | 1.17 | 2.00 | 0.984 v0 |
-| Band 1 mm wide | 30 cm | 142.2 | 946 | 747 | 1.27 | 2.99 | 0.964 v0 |
-| Band 4 mm wide | 30 cm | 173.7 | 1,109 | 951 | 1.17 | 2.16 | 0.974 v0 |
+| Reference | 10 cm | 72.4 | 524 | 446 | 1.17 | 2.93 | 0.971 $v_0$ |
+| | 20 cm | 110.2 | 756 | 662 | 1.14 | 2.71 | 0.971 $v_0$ |
+| | 30 cm | 146.6 | 971 | 833 | 1.17 | 2.66 | 0.971 $v_0$ |
+| | 40 cm | 181.6 | 1,159 | 978 | 1.19 | 2.62 | 0.964 $v_0$ |
+| | 50 cm | 213.7 | 1,324 | 1,107 | 1.20 | 2.28 | 0.963 $v_0$ |
+| Adhesive $E = 1$ MPa | 30 cm | 132.3 | 897 | 729 | 1.23 | 3.10 | 0.959 $v_0$ |
+| Adhesive $E = 100$ MPa | 30 cm | 190.8 | 1,180 | 1,007 | 1.17 | 2.00 | 0.984 $v_0$ |
+| Band 1 mm wide | 30 cm | 142.2 | 946 | 747 | 1.27 | 2.99 | 0.964 $v_0$ |
+| Band 4 mm wide | 30 cm | 173.7 | 1,109 | 951 | 1.17 | 2.16 | 0.974 $v_0$ |
 | Level 2 mesh, C3D8 adhesive | 30 cm | 151.1 | 1,023 | 859 | 1.19 | (run to 1.6 ms) | |
 
 The energy balance holds within 0.5% in every drop. `study.csv` has all values.
 
 **Findings**
 
-- **The peak stress grows as about h^0.58**: from 524 to 1,324 MPa between 10 and
-  50 cm, 2.5 times for 5 times the energy. A linear spring would give sqrt(h)
-  (peak force proportional to v0); the force grows faster (h^0.67) as the plate
+- **The peak stress grows as about $h^{0.58}$**: from 524 to 1,324 MPa between 10 and
+  50 cm, 2.5 times for 5 times the energy. A linear spring would give $\sqrt h$
+  (peak force proportional to $v_0$); the force grows faster ($h^{0.67}$) as the plate
   stiffens, the stress less fast because the stretched glass carries part of the
   load as membrane tension.
 - **A stiffer support raises the stress.** At 30 cm, raising the adhesive modulus
@@ -557,35 +563,35 @@ mixed-mode energy, no damage in compression):
 |---|---|---|
 | 1 | Cohesive UMAT: material point and single element against an independent implementation | Done |
 | 2 | Double cantilever beam (mode I): force-opening curve and crack growth against beam theory and LEFM | Done |
-| 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Done: Kn = 212, Ks = 20 N/mm^3 |
+| 3 | Elastic stiffness of the cohesive layer calibrated to the Neo-Hookean adhesive of steps 3.2-3.3 (static force-travel) | Done: $K_n = 212$, $K_s = 20$ N/mm³ |
 | 4 | Drop with debonding: damage along the band, drop height at damage initiation and at first separation, for a range of strengths | Done |
 
 ### Double cantilever beam (`dcb.py`)
 
-Two aluminium arms (E = 70 GPa, nu = 0.33), 2 mm thick and 100 mm long, bonded by
-the cohesive layer (0.15 mm, the step 2.4 test constants: Kn = 200 N/mm^3, GIC =
-0.3 N/mm) except over a 30 mm precrack, pulled apart through a pin at mid-height of
+Two aluminium arms ($E = 70$ GPa, $\nu = 0.33$), 2 mm thick and 100 mm long, bonded by
+the cohesive layer (0.15 mm, the step 2.4 test constants: $K_n = 200$ N/mm³,
+$G_{IC} = 0.3$ N/mm) except over a 30 mm precrack, pulled apart through a pin at mid-height of
 each arm. Plane strain, half model about the middle of the layer: one arm (C3D8I, 4
-layers) on a half-thickness cohesive layer whose lower face is held at u_z = 0.
+layers) on a half-thickness cohesive layer whose lower face is held at $u_z = 0$.
 
-**References**, per unit width (EI = E' h^3 / 12, E' = E / (1 - nu^2)):
+**References**, per unit width ($EI = E' h^3/12$, $`E' = E/(1 - \nu^2)`$):
 
 - **Beam on an elastic foundation** (Kanninen, 1973): the bonded part of the arm rests
-  on the layer, a spring foundation of modulus k = 2 Kn per unit length,
-  lambda = (k / 4 EI)^(1/4), 1/lambda = 4.78 mm. The opening of the specimen is
-  Delta = P C(a), C = 2 / (3 EI) [(a + 1/lambda)^3 + 1 / (2 lambda^3)].
+  on the layer, a spring foundation of modulus $k = 2K_n$ per unit length,
+  $\lambda = (k/4EI)^{1/4}$, $1/\lambda = 4.78$ mm. The opening of the specimen is
+  $\Delta = P C(a)$, $C = \frac{2}{3EI}\left[(a + 1/\lambda)^3 + \frac{1}{2\lambda^3}\right]$.
 - **Linear elastic fracture mechanics (LEFM)** with that compliance: the crack grows
-  when G = P^2 (a + 1/lambda)^2 / EI reaches GIC, which gives the load-opening curve
+  when $G = P^2 (a + 1/\lambda)^2/EI$ reaches $G_{IC}$, which gives the load-opening curve
   during growth. Simple beam theory (a rigid foundation) is shown for contrast: at
-  a0 it is 56% stiffer and predicts a 16% higher peak load.
+  $a_0$ it is 56% stiffer and predicts a 16% higher peak load.
 - **Energy balance.** A damaging layer unloads to the origin, so the energy dissipated
-  at any point of the test is exactly int P dDelta - P Delta / 2. It must equal GIC
+  at any point of the test is exactly $\int P \mathrm{d}\Delta - P\Delta/2$. It must equal $G_{IC}$
   times the crack advance, plus what the partly damaged zone ahead of the crack has
   already absorbed.
 
 ![DCB: load against opening, crack advance, damage along the bond](runs/dcb/dcb.png)
 
-| Elements along the bond | TN (MPa) | Peak load (N/mm) | vs LEFM peak (3.604) | Damaged zone at the end | Crack advance: failed length / energy (mm) | Load vs LEFM during growth |
+| Elements along the bond | $T_N$ (MPa) | Peak load (N/mm) | vs LEFM peak (3.604) | Damaged zone at the end | Crack advance: failed length / energy (mm) | Load vs LEFM during growth |
 |---|---|---|---|---|---|---|
 | 1 mm | 2 | 3.070 | -14.8% | 9.5 mm | 30.0 / 33.5 | within 0.54% |
 | 0.5 mm | 2 | 3.068 | -14.9% | 9.8 mm | 30.0 / 33.5 | within 0.44% |
@@ -599,12 +605,12 @@ layers) on a half-thickness cohesive layer whose lower face is held at u_z = 0.
   every strength and mesh. The initial stiffness is within 0.7% of the beam on the
   elastic foundation.
 - **The peak load depends on the strength, as cohesive-zone theory says it should.**
-  At the same GIC, a weak bond (2 MPa) develops a 10 mm damaged zone, comparable with
+  At the same $G_{IC}$, a weak bond (2 MPa) develops a 10 mm damaged zone, comparable with
   the 35 mm crack, and peaks 15% below LEFM; at 10 MPa the zone is 0.4 mm and the peak
   is within 0.7% of LEFM. LEFM needs a zone small against the crack; a weak, tough
   adhesive, such as a tape, does not satisfy that, which is why the drop model uses
   the cohesive law rather than a fracture-mechanics criterion.
-- **The energy balance closes.** The dissipated energy, divided by GIC, equals the
+- **The energy balance closes.** The dissipated energy, divided by $G_{IC}$, equals the
   fully failed length plus a share of the damaged zone: 36.1 against 35.8 mm at
   10 MPa, 33.5 against 29.8 mm at 2 MPa, where the zone is 10 mm long.
 - **Mesh:** 1 mm elements (10 in the damaged zone) already give the peak within 0.08%.
@@ -616,7 +622,7 @@ layers) on a half-thickness cohesive layer whose lower face is held at u_z = 0.
 
 - **Load through a pin, not the whole end face.** Prescribing the opening on every node
   of the arm's end face made the arm 15% too stiff at the largest opening. With large
-  deflection the rotating face must shorten in projected height by h (1 - cos theta),
+  deflection the rotating face must shorten in projected height by $h(1 - \cos\theta)$,
   and the prescribed displacement forbids it. A cantilever checked against the exact
   elastica shows it: under an end force CalculiX is within 0.25% (C3D20R and C3D8I),
   with the end face displaced 12 to 18% too stiff (C3D20R, C3D20, C3D8I) at a
@@ -639,12 +645,12 @@ KS`: one layer of C3D8 elements with the cohesive UMAT, built as
 damage, the glass responds as with the Neo-Hookean adhesive of steps 3.2-3.3: then
 debonding is the only change. The cohesive layer's springs are uncoupled, while the
 Neo-Hookean band is a thin, nearly incompressible solid held by the glass and the
-frame, so neither value follows from E = 10 MPa directly. Static ball pushes with
+frame, so neither value follows from $E = 10$ MPa directly. Static ball pushes with
 candidate pairs, against the Neo-Hookean push:
 
 ![Cohesive layer calibrated to the Neo-Hookean adhesive](runs/cover_glass/cohesive_calibration.png)
 
-| Kn (N/mm^3) | Ks (N/mm^3) | Force at 1 / 2.5 mm travel | Back-face stress at 1 / 2.5 mm |
+| $K_n$ (N/mm³) | $K_s$ (N/mm³) | Force at 1 / 2.5 mm travel | Back-face stress at 1 / 2.5 mm |
 |---|---|---|---|
 | 100 | 23 | -14.6% / -12.4% | -12.6% / -10.0% |
 | 200 | 23 | -1.0% / +0.3% | -1.0% / +0.3% |
@@ -655,16 +661,16 @@ candidate pairs, against the Neo-Hookean push:
 | 212 | 23 | +0.2% / +1.4% | +0.0% / +1.3% |
 | **212** | **20** | **-0.0% / +0.1%** | **-0.1% / +0.3%** |
 
-- **Kn sets the stiffness at small travel, Ks the stiffening at large travel**, where
+- **$K_n$ sets the stiffness at small travel, $K_s$ the stiffening at large travel**, where
   the glass also stretches as a membrane and pulls the band inward.
-- **The chosen pair, Kn = 212 and Ks = 20 N/mm^3, matches within 0.4%** in force and
+- **The chosen pair, $K_n = 212$ and $K_s = 20$ N/mm³, matches within 0.4%** in force and
   back-face stress up to 2.5 mm of travel (the 50 cm drop reaches 2.47 mm); the
   quasi-static estimates at 10, 30 and 50 cm agree within 0.3%.
-- **The values are physical.** Ks is close to G / t = 23 N/mm^3, the shear modulus of
-  the adhesive over its thickness. Kn t = 32 MPa is the apparent modulus of a thin,
+- **The values are physical.** $K_s$ is close to $G/t$ = 23 N/mm³, the shear modulus of
+  the adhesive over its thickness. $K_n t$ = 32 MPa is the apparent modulus of a thin,
   bonded strip of nearly incompressible rubber (2 mm wide, 0.15 mm thick): it cannot
   thin without squeezing material out sideways, so it is about three times stiffer
-  than its E of 10 MPa, and far less than the fully confined K + 4G/3 = 38 MPa.
+  than its $E$ of 10 MPa, and far less than the fully confined $K + 4G/3$ = 38 MPa.
 - **The drop matches too.** The 30 cm drop with the calibrated layer (no damage), run
   to 1.6 ms, gives a peak force of 146.7 N against 146.6 N and a peak back-face stress
   of 971.1 against 971.2 MPa with the Neo-Hookean band; the adhesive's stored energy
@@ -686,7 +692,7 @@ of S and SDV on the band). Until damage starts, a drop with damage is the same
 drop, so the largest traction is the strength below which the bond starts to
 fail:
 
-| Drop | Peak peel (normal) traction | At | Peak shear traction | Strength to avoid damage, TS = TN |
+| Drop | Peak peel (normal) traction | At | Peak shear traction | Strength to avoid damage, $T_S = T_N$ |
 |---|---|---|---|---|
 | 10 cm | 4.94 MPa | 1.38 ms | 0.24 MPa | 4.95 MPa |
 | 30 cm | 8.13 MPa | 1.36 ms | 0.72 MPa | 8.16 MPa |
@@ -701,13 +707,13 @@ fail:
 - **The peel peaks at the largest deflection**, about 0.15 ms after the contact
   force, and at 50 cm it is 11% above the static push to the same travel.
 
-**Then eight drops with damage**, strengths around those thresholds (TN = TS, the
-illustrative assumption), fracture energies GIC = 0.5 and GIIC = 1.0 N/mm (a tough,
+**Then eight drops with damage**, strengths around those thresholds ($T_N = T_S$, the
+illustrative assumption), fracture energies $G_{IC} = 0.5$ and $G_{IIC} = 1.0$ N/mm (a tough,
 tape-like bond), the calibrated stiffness, to 3.5 ms:
 
 ![Drops with debonding: demand against strength, damage along the band, force and stress](runs/cover_glass/debonding.png)
 
-| Drop | TN = TS | Damage starts | Largest damage | Damaged from the middle of the long / short side | Peak force (bonded) | Peak back-face stress (bonded) |
+| Drop | $T_N = T_S$ | Damage starts | Largest damage | Damaged from the middle of the long / short side | Peak force (bonded) | Peak back-face stress (bonded) |
 |---|---|---|---|---|---|---|
 | 10 cm | 2.5 MPa | 0.55 ms | 0.67 | 39 / 0 mm | 71.3 N (72.7) | 515 MPa (524) |
 | 10 cm | 5 MPa | none | 0 | | 72.7 N (72.7) | 524 MPa (524) |
@@ -723,11 +729,11 @@ includes the energy the damage dissipates).
 
 - **The demand map predicts initiation.** At 10 cm the 5 MPa bond, just above the
   4.95 MPa demand, stays intact; at 30 cm the 8 MPa bond, just below the 8.16 MPa
-  demand, is touched (D = 0.09) late, at the peak deflection. Weaker bonds start
+  demand, is touched ($D = 0.09$) late, at the peak deflection. Weaker bonds start
   early, at 0.25 to 0.6 ms, while the force is still rising.
 - **No bond separates fully in one drop**, even the 2.5 MPa one at 50 cm, which ends
   93% damaged over 63 mm of each long side and 68% at the middle of the short side.
-  With GIC = 0.5 N/mm the band can absorb the energy without opening a crack; a
+  With $G_{IC} = 0.5$ N/mm the band can absorb the energy without opening a crack; a
   second drop would start from that damage.
 - **Debonding protects the glass.** A damaged band is a softer support, so the glass
   deflects more and is less curved under the ball: at 50 cm the peak back-face stress
@@ -735,7 +741,7 @@ includes the energy the damage dissipates).
   bonds, by up to 13%. The design trade-off is between the bond, which a weak
   adhesive gives up, and the glass, which a strong adhesive loads harder.
 
-**Limits.** The strengths, the TS = TN assumption and the fracture energies are
+**Limits.** The strengths, the $T_S = T_N$ assumption and the fracture energies are
 illustrative, not data for a product; adhesives are also rate-dependent, and much
 stronger at impact rates than in a slow test. Nothing supports the glass inside the
 band: a display stack would limit its rotation at the edge, so the peel here is an
