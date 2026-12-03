@@ -21,6 +21,16 @@ into the solver, so the same Fortran source runs here and would run unchanged in
 licensed Abaqus. The Learning Edition supplies the independent reference: the same
 decks with the built-in `*HYPERELASTIC, NEO HOOKE` (and `*VISCOELASTIC`) model.
 
+**The four loading cases.** Every material is verified on a single unit cube in
+four homogeneous deformations, each with a closed-form answer. Uniaxial and
+equibiaxial tension leave the free faces to contract, so the free stretch
+$\lambda_t$ is a result. Simple shear and the stretch-then-rotation case
+prescribe every node, so they test the material along a known
+$\mathbf F$, including the frame in which the stress is returned.
+Step 2.2 uses the same cases, with loading and holding in time.
+
+![The four single-element loading cases](figures/loading_cases.png)
+
 ## Step 2.1: compressible Neo-Hookean (`src/umat_neohooke.f`)
 
 The Abaqus form of the strain energy, with `PROPS = C10, D1` (small-strain shear
@@ -547,6 +557,7 @@ brew install gcc arpack pkg-config          # gfortran, ARPACK
 ./build_ccx_umat.sh                          # ~2 min: ccx 2.23 + SPOOLES, bin/ccx_2.23_umat_neohooke
 uv run tests/test_material_point.py          # seconds
 uv run tests/single_element.py --ccx bin/ccx_2.23_umat_neohooke
+uv run tests/sketch_loading_cases.py         # figures/loading_cases.png
 
 ./build_ccx_umat.sh --umat src/umat_visco.f  # bin/ccx_2.23_umat_visco
 uv run tests/test_visco_point.py             # seconds
