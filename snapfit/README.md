@@ -18,8 +18,8 @@ Units: mm, N, MPa.
 |---|---|---|---|
 | 4.1 | Parametric model; verification | Beam theory; wedge (friction) relation; design-guide formulas | Done |
 | 4.2 | Automated DOE: space-filling sample of the design parameters, parallel runner, result cache | Repeat runs, failure log | Done |
-| 4.3 | Surrogates: Gaussian process, response surface, physics-informed residual over the design-guide formula | Cross-validation, learning curves | Next |
-| 4.4 | Design use: feasible region, sensitivities, FE confirmation of surrogate-picked designs | FE runs at the picked designs | Planned |
+| 4.3 | Surrogates: Gaussian process, response surface, physics-informed residual over the design-guide formula | Cross-validation, learning curves | Done |
+| 4.4 | Design use: feasible region, sensitivities, FE confirmation of surrogate-picked designs | FE runs at the picked designs | Next |
 
 ## The model (`snapfit.py`)
 
@@ -246,6 +246,108 @@ maximum for three increments. Both definitions were checked on the plot of
 every history. The raw maxima stay in `results.csv` for reference. Applied to
 the step 4.1 runs, the new definitions change the peaks by at most 1.6%.
 
+## Step 4.3: surrogates (`surrogate.py`)
+
+Each output is modelled as $\log y$: the outputs span two orders of magnitude,
+and the error that matters is relative. The inputs are the seven design
+variables scaled to $[0, 1]$ over the DOE box. Seven models per output:
+
+| Model | What it is | Fitted |
+|---|---|---|
+| `guide` | the textbook design-guide formula (step 4.1) | no |
+| `beam` | the design guide with the actual beam (`snapfit.beam_guide`): tapered-beam stiffness, and the head rotation $\theta$ it gives, which steepens the ramp to $\alpha + \theta$ and flattens the retention face to $\alpha_r - \theta$; closed form | no |
+| `rsm` | quadratic response surface, 36 terms, ridge regularization chosen by cross-validation | yes |
+| `gp` | Gaussian process: anisotropic Matérn 5/2 kernel plus a white-noise term | yes |
+| `gp+guide` | physics-informed: GP of $\log(\text{FE}/\text{guide})$ | yes |
+| `rsm+beam` | physics-informed: response surface of $\log(\text{FE}/\text{beam})$ | yes |
+| `gp+beam` | physics-informed: GP of $\log(\text{FE}/\text{beam})$ | yes |
+
+**The closed-form beam alone already closes most of the gap.** Over the DOE the
+scatter of $\log(\text{FE}/\text{estimate})$ falls from 15% to 3% for the root
+strain, from 21% to 8% for the insertion force and from 28% to 20% for the
+pull-off force. The pull-off force stays 29% below the beam estimate on average:
+the pin radius and the fillet reduce the effective undercut (step 4.1), which
+the beam formula does not model.
+
+### Accuracy on the 25 test designs
+
+Relative error of the prediction, RMS / median / max (%):
+
+| Model | Insertion force | Pull-off force | Root strain |
+|---|---|---|---|
+| `guide` | 29.5 / 15.4 / 62 | 182 / 133 / 443 | 34.4 / 25.9 / 69 |
+| `beam` | 13.1 / 8.7 / 30 | 68 / 42 / 213 | 2.7 / 1.0 / 8.2 |
+| `rsm` | 4.6 / 2.8 / 11 | 5.5 / 2.4 / 15 | 2.0 / 1.6 / 4.7 |
+| `gp` | 3.3 / 1.9 / 8.1 | 2.9 / 2.0 / 7.1 | **1.4** / 0.9 / 3.3 |
+| `gp+guide` | 3.0 / 1.7 / 9.4 | 3.1 / 1.5 / 11 | 1.6 / 1.0 / 4.6 |
+| `rsm+beam` | 2.7 / 1.3 / 6.6 | 4.7 / 2.3 / 13 | 1.5 / 0.7 / 4.6 |
+| `gp+beam` | **2.6** / 1.8 / 7.7 | **2.4** / 1.5 / 7.8 | 1.6 / 0.6 / 5.3 |
+
+![Surrogates against the FE on the 25 test designs](runs/surrogate/parity.png)
+
+10-fold cross-validation on the 100 training designs gives the same ranking
+(`gp+beam`: RMS 5.0, 2.5 and 3.3%, median 0.9, 1.4 and 0.6%). Its RMS and maximum
+are larger than on the test set because of one design, beda819f1d, at the stiff
+corner of the box ($L = 10.4$, $h_0 = 1.75$, $h_1/h_0 = 0.89$, $Y = 1.42$,
+$\mu = 0.45$): every fitted model over-predicts it by about 40% in insertion force
+and 26% in root strain when it is held out. The FE is right there; the force
+ratio follows the wedge relation on every face, as in all 125 designs. With
+high friction on a steep ramp the force along the stroke reaches 12 N and acts
+2.1 mm above the beam's neutral axis, a moment of about 25 N mm against the 91 N mm
+of bending: the root strain levels off while the deflection grows. No other
+training design is near that corner, so predicting it is an extrapolation.
+
+### Learning curves
+
+![Test error against the number of training designs](runs/surrogate/learning_curves.png)
+
+Test RMS error (%) against the number of training designs (median of 10 random
+subsets; 100 is the single full set):
+
+| Training designs | 10 | 15 | 20 | 30 | 40 | 60 | 100 |
+|---|---|---|---|---|---|---|---|
+| Insertion force, `gp` | 69 | 14 | 11.2 | 7.8 | 5.9 | 4.0 | 3.3 |
+| Insertion force, `gp+beam` | 6.7 | 3.2 | 2.3 | 1.8 | 3.2 | 1.4 | 2.6 |
+| Pull-off force, `gp` | 81 | 17 | 11.2 | 7.2 | 5.3 | 3.8 | 2.9 |
+| Pull-off force, `gp+beam` | 12.7 | 8.0 | 7.1 | 4.9 | 3.3 | 3.2 | 2.4 |
+| Root strain, `gp` | 9.8 | 6.0 | 4.6 | 3.9 | 2.7 | 1.8 | 1.4 |
+| Root strain, `gp+beam` | 2.2 | 2.0 | 1.7 | 1.2 | 2.2 | 1.7 | 1.6 |
+
+- **Physics saves FE runs.** With 15 designs `gp+beam` predicts the insertion
+  force to 3.2%; the plain GP is still at 3.3% with all 100. With 40 designs it
+  predicts the pull-off force to 3.3%, which the plain GP needs 80 for. For the
+  root strain the beam formula alone (2.7%, no FE runs at all) beats the plain
+  GP up to 30 designs and ties it at 40.
+- **A good physics model matters, a poor one helps less.** The residual over the
+  textbook guide (`gp+guide`) learns more slowly for the pull-off force than the
+  plain GP, because the guide is off by up to 6 times: its error is as hard to
+  learn as the force itself.
+- **The errors level off at 1.5 to 3%**, the scatter the FE itself carries: the
+  GPs fit a noise of 1.4 to 1.8% (contact noise along the stroke, step 4.2).
+  More designs would not make the surrogate more accurate than the FE it
+  learns from, and the FE model itself is accurate to about 2% in root strain,
+  10% in insertion force and 15% in pull-off force (step 4.1).
+
+### What the GP learned
+
+The fitted length scales (in units of the DOE range; above about 10 the input
+does not matter) agree with the mechanics:
+
+- the lead angle $\alpha$ does not affect the pull-off force or the root strain;
+- the retention angle $\alpha_r$ does not affect the insertion force;
+- friction does not affect the root strain in the plain GP, but it does in the
+  residual over the beam (length 0.65): the moment of the friction force about
+  the root, which the beam formula leaves out, as in design beda819f1d.
+
+**Uncertainty.** The GP's 95% intervals hold 84 to 88% of the test errors and 88
+to 89% in cross-validation (`gp+beam`), slightly too narrow: on the root strain
+and the insertion force the fitted noise of the residual GP goes to zero. Used
+for design decisions (step 4.4), the intervals should be taken as a lower bound
+on the uncertainty.
+
+**Choice for step 4.4: `gp+beam`**, the best or close to the best for every
+output, the least data-hungry, and with an uncertainty estimate.
+
 ## Running it
 
 From `snapfit/` (needs CalculiX 2.23 as `ccx` on the path, and `uv`):
@@ -259,3 +361,4 @@ From `snapfit/` (needs CalculiX 2.23 as `ccx` on the path, and `uv`):
     uv run doe.py table                      # rebuild runs/doe/results.csv from the cache
     uv run doe.py plot                       # runs/doe/sample.png, fe_vs_guide.png
     uv run doe.py repeat --k 2               # rerun 2 cases from scratch and compare
+    uv run surrogate.py                      # step 4.3, about 2 minutes: runs/surrogate/

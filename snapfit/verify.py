@@ -44,13 +44,8 @@ CONTACT = {"mu0": sf.Design(mu=0.0), "mu0p3": sf.Design()}
 def beam_theory(d: sf.Design, P: float, l: float | None = None, n: int = 4001):
     """Deflection at x = l of the cantilever loaded by P at l (l >= L: the head rigid beyond L);
     returns (v_bending, v_shear)."""
-    l = d.L if l is None else l
-    x = np.linspace(0.0, d.L, n)
-    h = d.h0 + (d.h1 - d.h0) * x / d.L
-    E, G = d.E, d.E / (2 * (1 + d.nu))
-    vb = P * np.trapezoid((l - x) ** 2 / (E * d.b * h**3 / 12), x)
-    vs = P * np.trapezoid(1.0 / (5 / 6 * G * d.b * h), x)
-    return vb, vs
+    vb, vs, _ = sf.beam(d, d.L if l is None else l, n)
+    return P * vb, P * vs
 
 
 def bend_deck(d: sf.Design, m: dict, P: float, nlgeom: bool) -> tuple[str, list[int]]:

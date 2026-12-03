@@ -471,6 +471,39 @@ def guide(d: Design) -> dict:
             "P_insert": P_ins, "P_retain": P_ret}
 
 
+def beam(d: Design, l: float, n: int = 2001) -> tuple[float, float, float]:
+    """Tapered cantilever (Euler-Bernoulli + Timoshenko shear, head rigid beyond L) loaded by a
+    unit force normal to it at x = l >= L: deflection from bending and from shear at l, and the
+    rotation of the head."""
+    x = np.linspace(0.0, d.L, n)
+    EI = d.E * d.b * (d.h0 + (d.h1 - d.h0) * x / d.L) ** 3 / 12
+    GA = 5 / 6 * d.E / (2 * (1 + d.nu)) * d.b * (d.h0 + (d.h1 - d.h0) * x / d.L)
+    return (float(np.trapezoid((l - x) ** 2 / EI, x)), float(np.trapezoid(1 / GA, x)),
+            float(np.trapezoid((l - x) / EI, x)))
+
+
+def beam_guide(d: Design) -> dict:
+    """The design guide with the actual beam: the tapered beam's stiffness, the head rotation
+    theta it gives (which steepens the ramp to alpha + theta and flattens the retention face to
+    alpha_r - theta), and the root strain from the root moment. Closed form, no FE; the full
+    undercut Y is still assumed at sharp corners."""
+    a, ar = math.radians(d.alpha), math.radians(d.alpha_r)
+    l_ins, l_ret = d.L + d.c - d.Y / math.tan(a), d.L + d.Y / math.tan(ar)
+    l_mid = l_ret + 0.5 * d.f
+    w = lambda ang: (d.mu + math.tan(ang)) / (1 - d.mu * math.tan(ang))
+    out = {}
+    for key, l, sgn, ang in (("insert", l_ins, 1, a), ("retain", l_ret, -1, ar)):
+        vb, vs, rot = beam(d, l)
+        P = d.Y / (vb + vs)
+        th = P * rot
+        out[f"P_{key}"], out[f"theta_{key}"] = P, th
+        out[f"F_{key}"] = P * w(ang + sgn * th)
+    vb, vs, _ = beam(d, l_mid)
+    P = d.Y / (vb + vs)
+    out["eps_root"] = P * l_mid * 6 / (d.E * d.b * d.h0**2)
+    return out
+
+
 # ----------------------------------------------------------------------------- driver
 
 def parse_set(items: list[str]) -> dict:
