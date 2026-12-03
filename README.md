@@ -21,7 +21,7 @@ Three principles shape the work:
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
 | 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **Done**: Hertz impact verified; cover-glass drop, studies and Abaqus cross-checks; adhesive debonding with a cohesive UMAT |
 | 4 | [Snap-fit hook: automated DOE + machine-learning surrogate](snapfit/README.md) | Bending, frictional contact | ccx + Python | Done: verified model, 125-design DOE, GP surrogate over a closed-form beam estimate (2 to 3% error), designs picked with it confirmed by FE; the textbook guide accepts designs that fail |
-| 5 | [Warpage from thermal-expansion mismatch](warpage/README.md) | Thermo-mechanical, thermal-expansion mismatch | ccx | **In progress**: bimaterial verification done (curvature within 0.1% of the closed form, Stoney's limits, free-edge singularity) |
+| 5 | [Warpage from thermal-expansion mismatch](warpage/README.md) | Thermo-mechanical, thermal-expansion mismatch | ccx (+ a thermoelastic UMAT) | **Done**: bimaterial verification; molded-package warpage through the glass transition, where the standard elastic input and an incremental law disagree in sign; joint strains on a board; thin-plate bifurcation against a Ritz model |
 
 ## Project 1: verification and convergence suite
 
@@ -206,9 +206,9 @@ it is used on a package and a board.
 | Step | Content | Status |
 |---|---|---|
 | 5.1 | Verification: free expansion, bimaterial strip and plate, thin film, free-edge stresses | Done: curvature within 0.1% of the closed-form multilayer solution; the silicon stress rises 36% from strip to plate at the same curvature; Stoney's formula is 6% high even for a film 2% of the substrate thickness |
-| 5.2 | Molded package: warpage against temperature through the mold compound's glass transition | Next |
-| 5.3 | Package on a board: board warpage and solder-joint strain | Planned |
-| 5.4 | Studies: large-deflection bifurcation, mesh, temperature-dependent properties | Planned |
+| 5.2 | Molded package: warpage against temperature through the mold compound's glass transition | Done: above the transition the warpage reaches +32 µm at reflow; below it, temperature-dependent elastic data (total form) and an incremental law (a UMAT) give +16 and −35 µm at room temperature: opposite signs, and the FE follows the closed form of each |
+| 5.3 | Package on a board: solder-joint strain and board warpage over −40/125 °C | Done: corner-joint shear range 0.56 to 0.65%, a third to two fifths of the rigid-body (DNP) estimate; two thirds with the solder 10 times softer |
+| 5.4 | Large deflection: bifurcation of a thin bilayer plate | Done: CalculiX and an independent Ritz model agree on the bifurcation from spherical to cylindrical (at $\kappa_0 L^2/h \approx 18$) and the curvature after it (1%) |
 
 - **Input pitfall:** CalculiX (like Abaqus) reads a temperature-dependent
   expansion coefficient as the secant value from the reference temperature.
@@ -217,6 +217,12 @@ it is used on a package and a board.
 - **Singularity:** where the interface between two materials meets a free edge,
   the stresses do not converge with the mesh; the force the interface carries
   does (within 0.3%).
+- **Modelling pitfall:** temperature-dependent `*ELASTIC` data is a total law,
+  $\sigma = \mathbb C(T)(\varepsilon - \varepsilon^{th})$: it loads a mold
+  compound's shrinkage above its glass transition at the room-temperature
+  modulus. An incremental law (written as a UMAT, verified on single elements)
+  reverses the sign of the package's room-temperature warpage and halves the
+  die stress.
 
 Details: [`warpage/README.md`](warpage/README.md).
 
@@ -270,6 +276,9 @@ snapfit/                         Project 4
 warpage/                         Project 5
   README.md                      plan and write-up
   bimaterial.py                  step 5.1, thermal-mismatch verification against closed forms
+  package.py                     step 5.2, molded-package warpage, total and incremental thermoelasticity
+  assembly.py                    step 5.3, the package on a board: joint strains, board warpage
+  bifurcation.py                 step 5.4, thin-plate bifurcation (FE and a Ritz model), large deflection
   runs/                          decks, results and plots
 ```
 

@@ -12,6 +12,7 @@ the material to test data and uses it in a part: an O-ring seal.
 | 2.2 | Finite-strain viscoelasticity (Prony series) on top of 2.1 | Done: CalculiX and Abaqus |
 | 2.3 | Fit to Treloar's rubber data; O-ring seal part model | Done: CalculiX and Abaqus |
 | 2.4 | Cohesive layer with damage, for adhesive debonding in Project 3 (step 3.4) | Done in CalculiX: material point and single element; DCB against LEFM in Project 3 |
+| (5.2) | Incremental thermoelasticity with temperature-dependent modulus and expansion (`src/umat_thermoelastic.f`), for the mold compound of Project 5 | Done in CalculiX: single elements against hand integration; package model against the closed form (Project 5, step 5.2) |
 
 Units: mm, N, MPa, s.
 
@@ -571,6 +572,8 @@ uv run part/sketch_oring.py                  # O-ring illustrations
 ./build_ccx_umat.sh --umat src/umat_cohesive.f   # bin/ccx_2.23_umat_cohesive
 uv run tests/test_cohesive_point.py          # seconds
 uv run tests/single_element_cohesive.py      # seconds
+
+./build_ccx_umat.sh --umat src/umat_thermoelastic.f   # bin/ccx_2.23_umat_thermoelastic (Project 5)
 ```
 
 `build_ccx_umat.sh` mirrors the Homebrew formula (same sources, patches and flags),
