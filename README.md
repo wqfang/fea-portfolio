@@ -21,7 +21,7 @@ Three principles shape the work:
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
 | 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **Done**: Hertz impact verified; cover-glass drop, studies and Abaqus cross-checks; adhesive debonding with a cohesive UMAT |
 | 4 | [Snap-fit hook: automated DOE + machine-learning surrogate](snapfit/README.md) | Bending, frictional contact | ccx + Python | Done: verified model, 125-design DOE, GP surrogate over a closed-form beam estimate (2 to 3% error), designs picked with it confirmed by FE; the textbook guide accepts designs that fail |
-| 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
+| 5 | [Warpage from thermal-expansion mismatch](warpage/README.md) | Thermo-mechanical, thermal-expansion mismatch | ccx | **In progress**: bimaterial verification done (curvature within 0.1% of the closed form, Stoney's limits, free-edge singularity) |
 
 ## Project 1: verification and convergence suite
 
@@ -196,6 +196,30 @@ geometry and a machine-learning surrogate trained on it.
 
 Details: [`snapfit/README.md`](snapfit/README.md).
 
+## Project 5: warpage from thermal-expansion mismatch
+
+Silicon, copper, board laminate and mold compound expand at different rates, so
+cooling an electronic assembly from its molding or soldering temperature bends
+it. A warpage model in CalculiX, verified against closed-form solutions before
+it is used on a package and a board.
+
+| Step | Content | Status |
+|---|---|---|
+| 5.1 | Verification: free expansion, bimaterial strip and plate, thin film, free-edge stresses | Done: curvature within 0.1% of the closed-form multilayer solution; the silicon stress rises 36% from strip to plate at the same curvature; Stoney's formula is 6% high even for a film 2% of the substrate thickness |
+| 5.2 | Molded package: warpage against temperature through the mold compound's glass transition | Next |
+| 5.3 | Package on a board: board warpage and solder-joint strain | Planned |
+| 5.4 | Studies: large-deflection bifurcation, mesh, temperature-dependent properties | Planned |
+
+- **Input pitfall:** CalculiX (like Abaqus) reads a temperature-dependent
+  expansion coefficient as the secant value from the reference temperature.
+  Datasheet values for mold compounds (CTE1, CTE2) are tangent values; entered
+  directly they give here 2.7 times the thermal strain.
+- **Singularity:** where the interface between two materials meets a free edge,
+  the stresses do not converge with the mesh; the force the interface carries
+  does (within 0.3%).
+
+Details: [`warpage/README.md`](warpage/README.md).
+
 ## Repository layout
 
 ```
@@ -242,6 +266,10 @@ snapfit/                         Project 4
   design.py                      step 4.4, feasible region, Sobol sensitivities, picked designs checked by FE
   sketch_snapfit.py              model figure
   figures/                       illustrations
+  runs/                          decks, results and plots
+warpage/                         Project 5
+  README.md                      plan and write-up
+  bimaterial.py                  step 5.1, thermal-mismatch verification against closed forms
   runs/                          decks, results and plots
 ```
 

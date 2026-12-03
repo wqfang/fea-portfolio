@@ -1,0 +1,11 @@
+[project]
+name = "fea-warpage"
+version = "0.1.0"
+description = "Thermal-mismatch warpage: bimaterial verification, molded package and board models in CalculiX"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+]

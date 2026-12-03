@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+# solver output: keep decks, results CSVs and plots
+runs/**/*.frd
+runs/**/*.dat
+runs/**/*.sta
+runs/**/*.cvg
+runs/**/*.12d
+runs/**/*.vtu
+runs/**/*.ccx.log
+runs/**/spooles.out
+runs/**/*.out
