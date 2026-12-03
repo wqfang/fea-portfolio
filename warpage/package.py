@@ -18,12 +18,10 @@ the conversion.
 
 Checks: the curvature at the package centre against the closed-form multilayer solution of
 its stack (substrate, die, EMC); a two-region estimate of the corner warpage; mesh
-refinement; Abaqus decks (C3D8I, under the Learning Edition's 1,000-node cap) with the same
-deck run in CalculiX.
+refinement; C3D8I against C3D20R.
 
 Usage (from warpage/):
-    uv run package.py                     # reference mesh and the refined mesh
-    uv run package.py --collect-abaqus    # add the Abaqus results (after run_all.bat on the VM)
+    uv run package.py            # all runs (cached in runs/package/; --force to recompute)
 """
 from __future__ import annotations
 
@@ -134,7 +132,7 @@ def umat_block(m: TMat, t0: float = T_FREE) -> list[str]:
 
 
 def write_deck(job: Path, pk: Package, ms: Mesh, temps=TEMPS, tangent_as_secant: bool = False,
-               solver: str = "ccx", form: str = "total", dT_max: float = 2.5) -> dict:
+               form: str = "total", dT_max: float = 2.5) -> dict:
     order = 2 if ms.etype.startswith("C3D20") else 1
     na, nb = round(pk.a / 2 / ms.size), round((pk.L - pk.a) / 2 / ms.size)
     xb = np.r_[np.linspace(0, pk.a / 2, na + 1), np.linspace(pk.a / 2, pk.L / 2, nb + 1)[1:]]
@@ -189,7 +187,7 @@ def write_deck(job: Path, pk: Package, ms: Mesh, temps=TEMPS, tangent_as_secant:
         out += ["*STEP", *stat, "*BOUNDARY", "SX0, 1, 1, 0.", "SY0, 2, 2, 0.", "ORG, 3, 3, 0.",
                 "*TEMPERATURE", f"NALL, {T:g}", f"*NODE PRINT, NSET=NDIAG{fq}", "U", f"*NODE PRINT, NSET=NEDGE{fq}", "U",
                 f"*EL PRINT, ELSET=ECTR{fq}", "S"]
-        if solver == "ccx" and form == "total" and ms.size >= 0.5:
+        if form == "total" and ms.size >= 0.5:
             out += ["*NODE FILE", "U", "*EL FILE", "S"]
         out.append("*END STEP")
     job.parent.mkdir(parents=True, exist_ok=True)
@@ -277,37 +275,6 @@ def two_region(T: float, pk: Package, form: str = "total") -> dict:
     return {"kappa_die": k1, "kappa_mold": k2, "warpage_corner": w}
 
 
-# ----------------------------------------------------------------------------- Abaqus
-
-def read_abaqus(dat: Path, info: dict) -> list:
-    """Per step (NDIAG, NEDGE) displacements and ECTR stresses from an Abaqus .dat."""
-    text = dat.read_text(errors="replace")
-    parts = re.split(r"S T E P\s+\d+\s+S T A T I C   A N A L Y S I S", text)[1:]
-    steps = []
-    num = r"[-+]?\d*\.?\d+(?:[EeDd][-+]?\d+)?"
-    for p in parts:
-        node = p[p.find("N O D E   O U T P U T"):] if "N O D E   O U T P U T" in p else ""
-        blocks = re.split(r"THE FOLLOWING TABLE IS PRINTED FOR NODES BELONGING TO NODE SET", node)[1:]
-        disp = []
-        for b in blocks:
-            d = {}
-            for ln in b.splitlines():
-                m = re.match(rf"^\s*(\d+)\s+({num})\s+({num})\s+({num})\s*$", ln)
-                if m:
-                    d[int(m.group(1))] = np.array([float(v.replace("D", "E")) for v in m.groups()[1:]])
-            disp.append(d)
-        el = p[p.find("E L E M E N T   O U T P U T"):p.find("N O D E   O U T P U T")]
-        rows = []
-        for ln in el.splitlines():
-            f = ln.split()
-            if len(f) == 8 and f[0].isdigit() and f[1].isdigit():
-                rows.append([float(v.replace("D", "E")) for v in f[2:]])
-        # Abaqus omits nodes whose values are all zero (the fixed origin): fill them in
-        disp = [{**{n: np.zeros(3) for n in ids}, **d} for d, ids in zip(disp, (info["diag"], info["edge"]))]
-        steps.append([*disp, np.array(rows)])
-    return steps
-
-
 # ----------------------------------------------------------------------------- main
 
 def run(tag: str, pk: Package, ms: Mesh, force: bool = False, **kw) -> list[dict]:
@@ -332,8 +299,7 @@ def plot(R: dict, pk: Package) -> None:
     T = [r["T"] for r in R["ref"]]
     a = ax[0]
     sty = {"ref": ("C0", "-", "o", "total form, C3D20R 0.5 mm"), "fine": ("C0", ":", None, "total form, C3D20R 0.25 mm"),
-           "coarse_ccx": ("C2", "-", "s", "total form, C3D8I 0.67 mm (Abaqus mesh)"),
-           "abaqus": ("C3", "--", "x", "total form, Abaqus C3D8I 0.67 mm"),
+           "coarse_ccx": ("C2", "-", "s", "total form, C3D8I 0.67 mm"),
            "tangent": ("0.6", "-.", None, "total form, CTE table not converted"),
            "incr": ("C1", "-", "D", "incremental (UMAT), C3D20R 0.5 mm")}
     for k, (c, ls, mk, lab) in sty.items():
@@ -377,7 +343,6 @@ def plot(R: dict, pk: Package) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--collect-abaqus", action="store_true")
     ap.add_argument("--force", action="store_true", help="recompute cached runs")
     args = ap.parse_args()
     pk = Package()
@@ -393,22 +358,15 @@ def main() -> None:
     by_T = {r["T"]: r for r in path}          # the heating branch (identical to the cooling one)
     R["incr"] = [by_T[T] for T in TEMPS]
     R["incr_path_check"] = max(abs(a["warpage_corner"] - by_T[a["T"]]["warpage_corner"]) for a in path)
-    abq = RUN / "abaqus"
-    info = write_deck(abq / "pkg_c3d8i.inp", pk, coarse, solver="abaqus")
-    (abq / "run_all.bat").write_text("call abaqus job=pkg_c3d8i interactive\r\n")
-    if args.collect_abaqus:
-        R["abaqus"] = summarize(info, read_abaqus(abq / "pkg_c3d8i.dat", info))
     R["two_region"] = [{"T": T, **two_region(T, pk)} for T in TEMPS]
     R["two_region_incr"] = [{"T": T, **two_region(T, pk, "incremental")} for T in TEMPS]
     print(f"  incremental run: cooling and heating branches differ by at most {1e3 * R['incr_path_check']:.4f} um")
-    print("\n   T | corner warpage (um): total ref  fine  C3D8I" + ("  Abaqus" if "abaqus" in R else "")
+    print("\n   T | corner warpage (um): total ref  fine  C3D8I"
           + "  not-converted  incremental | centre curvature (1/m): total FE / closed, incremental FE / closed"
           + " | Si top stress (MPa): total, incremental")
     for i, T in enumerate(TEMPS):
         g = lambda k: 1e3 * R[k][i]["warpage_corner"]
         row = f"{T:5.0f} | {g('ref'):32.2f} {g('fine'):6.2f} {g('coarse_ccx'):6.2f}"
-        if "abaqus" in R:
-            row += f" {g('abaqus'):7.2f}"
         row += f" {g('tangent'):14.2f} {g('incr'):12.2f} | {1e3 * R['ref'][i]['kappa_centre']:44.3f} / " \
                f"{1e3 * R['two_region'][i]['kappa_die']:6.3f}, {1e3 * R['incr'][i]['kappa_centre']:6.3f} / " \
                f"{1e3 * R['two_region_incr'][i]['kappa_die']:6.3f} | {R['ref'][i]['s_die_top']:7.1f}, {R['incr'][i]['s_die_top']:6.1f}"

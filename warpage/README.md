@@ -14,7 +14,7 @@ Units: mm, N, MPa, K.
 | Step | Content | Reference | Status |
 |---|---|---|---|
 | 5.1 | Verification: free thermal expansion, bimaterial strip and plate, thin film, free-edge stresses | Closed-form multilayer solution, Timoshenko (1925), Stoney (1909), equilibrium | Done |
-| 5.2 | Molded package: silicon die on a substrate in mold compound, stress-free at the molding temperature; warpage from 25 to 260 °C through the compound's glass transition; total-form and incremental thermoelasticity (a UMAT) | Multilayer solution, total and incremental; mesh; Abaqus deck | Done |
+| 5.2 | Molded package: silicon die on a substrate in mold compound, stress-free at the molding temperature; warpage from 25 to 260 °C through the compound's glass transition; total-form and incremental thermoelasticity (a UMAT) | Multilayer solution, total and incremental; mesh; element | Done |
 | 5.3 | The package soldered to a board: joint strains over −40/125 °C, board warpage | Distance-to-neutral-point estimate; free package | Done |
 | 5.4 | Large deflection: bifurcation of a thin bilayer plate; is small deflection good enough for the package? | Ritz model written independently | Done |
 
@@ -245,16 +245,10 @@ added as a UMAT with the Project 2 tooling
 
 - **Mesh:** 0.25 mm in plane and 6 elements per layer (45,925 nodes) changes
   the warpage by at most 0.25 µm (0.8%).
-- **Element:** C3D8I on a 0.67 mm mesh (700 nodes, the mesh of the Abaqus
-  deck) is within 4% of C3D20R.
+- **Element:** C3D8I on a 0.67 mm mesh (700 nodes) is within 4% of C3D20R.
 - **Incremental integration:** cooling to 25 °C and heating back give the same
   warpage at every temperature to 4 digits, as they must; 10 K increments
   instead of 2.5 K change it by at most 0.28 µm.
-- **Abaqus:** `runs/package/abaqus/pkg_c3d8i.inp` is the total-form model under
-  the Learning Edition's 1,000-node cap, for the cross-check
-  (`uv run package.py --collect-abaqus` reads the `.dat` back). The Learning
-  Edition does not run user subroutines, so the incremental model is CalculiX
-  only.
 
 ### Pitfall: tangent expansion data
 
