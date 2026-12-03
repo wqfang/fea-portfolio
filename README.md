@@ -20,7 +20,7 @@ Three principles shape the work:
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
 | 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **Done**: Hertz impact verified; cover-glass drop, studies and Abaqus cross-checks; adhesive debonding with a cohesive UMAT |
-| 4 | Automated design of experiments (DOE) + machine-learning surrogate | Parametric contact or bending | ccx + Python | Planned |
+| 4 | [Snap-fit hook: automated DOE + machine-learning surrogate](snapfit/README.md) | Bending, frictional contact | ccx + Python | **In progress**: parametric model verified against beam theory and the design-guide formulas |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
 
 ## Project 1: verification and convergence suite
@@ -165,6 +165,33 @@ Each script writes its input decks, a `results.csv` and a convergence plot to
 1,000-node cap. Results are also converted to VTK files for viewing in
 ParaView.
 
+## Project 4: snap-fit hook, DOE and surrogate
+
+A parametric cantilever snap-fit hook in CalculiX: a steel pin rides up the
+lead ramp, drops behind the retention face and is pulled back off. The product
+question: which hook geometries give the wanted insertion and pull-off forces
+without over-straining the root? Answered with an automated DOE over the
+geometry and a machine-learning surrogate trained on it.
+
+| Step | Content | Status |
+|---|---|---|
+| 4.1 | Parametric model, verified against beam theory and the design-guide formulas | Done: bending within 2.2%, root strain within 2% of the guide, insertion force within 10%; the textbook pull-off formula over-predicts by 55 to 75% |
+| 4.2 | Automated DOE: space-filling sample, parallel runner, result cache | Next |
+| 4.3 | Surrogates: Gaussian process, response surface, physics-informed residual | Planned |
+| 4.4 | Feasible region, sensitivities, FE confirmation of surrogate-picked designs | Planned |
+
+- **Solver pitfall:** CalculiX's surface-to-surface contact fixes each slave
+  point's projection for an increment, so on a curved master (the pin) the
+  contact force tilts: a spurious friction of about 0.07 with none defined.
+  The pin is made the slave, with the hook's flat faces as master.
+- **Measurement pitfall:** next to a fully clamped root the axial strain reads
+  23% low (the clamp stops the Poisson contraction); the model reports axial
+  stress / E, which matches beam theory exactly.
+
+![Snap-fit model](snapfit/figures/model.png)
+
+Details: [`snapfit/README.md`](snapfit/README.md).
+
 ## Repository layout
 
 ```
@@ -202,6 +229,13 @@ impact/                          Project 3
   figures/                       illustrations and the drop animation
   repro/                         minimal decks for the CalculiX axisymmetric-dynamics bug
   runs/                          results, plots and Abaqus decks
+snapfit/                         Project 4
+  README.md                      plan and write-up
+  snapfit.py                     parametric hook model: mesh, deck, run, results
+  verify.py                      step 4.1, verification against beam theory and the design guide
+  sketch_snapfit.py              model figure
+  figures/                       illustrations
+  runs/                          decks, results and plots
 ```
 
 ## Tools
