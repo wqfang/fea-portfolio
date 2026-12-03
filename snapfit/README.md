@@ -19,7 +19,7 @@ Units: mm, N, MPa.
 | 4.1 | Parametric model; verification | Beam theory; wedge (friction) relation; design-guide formulas | Done |
 | 4.2 | Automated DOE: space-filling sample of the design parameters, parallel runner, result cache | Repeat runs, failure log | Done |
 | 4.3 | Surrogates: Gaussian process, response surface, physics-informed residual over the design-guide formula | Cross-validation, learning curves | Done |
-| 4.4 | Design use: feasible region, sensitivities, FE confirmation of surrogate-picked designs | FE runs at the picked designs | Next |
+| 4.4 | Design use: feasible region, sensitivities, FE confirmation of surrogate-picked designs | FE runs at the picked designs | Done |
 
 ## The model (`snapfit.py`)
 
@@ -348,6 +348,143 @@ on the uncertainty.
 **Choice for step 4.4: `gp+beam`**, the best or close to the best for every
 output, the least data-hungry, and with an uncertainty estimate.
 
+## Step 4.4: designing with the surrogate (`design.py`)
+
+**Requirements.** Illustrative, for a polycarbonate hook latching a housing; no
+product's specification is used.
+
+| Requirement | Limit | Checked at |
+|---|---|---|
+| Insertion force | at most 5 N | the highest friction, $\mu = 0.4$ |
+| Pull-off force | at least 2 N | the lowest friction, $\mu = 0.2$ |
+| Root strain | at most 1.2% | both |
+
+Friction is not a design choice: it varies with the surfaces, lubrication and
+wear. A design must therefore meet the requirements anywhere in
+$0.2 \le \mu \le 0.4$, and since both forces grow with $\mu$, the two extremes
+are the worst cases. The design variables are the other six, within the DOE
+box.
+
+**Surrogate.** `gp+beam` (step 4.3), refitted on all 125 designs. A requirement
+counts as met when it holds at 95% one-sided confidence, mean $+\,1.645\,k\,s$,
+with $s$ the GP's standard deviation. The factor $k$ widens the GP's intervals
+until 95% of the cross-validation errors fall inside them, since step 4.3 found
+them too narrow: $k$ = 1.73 (insertion), 1.30 (pull-off) and 1.91 (strain).
+This covers the surrogate's error against the FE, not the FE model's own error
+(step 4.1).
+
+### Sensitivities
+
+![Sobol indices](runs/design/sobol.png)
+
+Sobol indices of the log outputs over the whole box (friction included),
+computed on the surrogate with 18,432 evaluations:
+
+| Output | $L$ | $h_0$ | $h_1/h_0$ | $Y$ | $\alpha$ | $\alpha_r$ | $\mu$ |
+|---|---|---|---|---|---|---|---|
+| Insertion force | 0.33 | **0.37** | 0.03 | 0.12 | 0.06 | 0.01 | 0.07 |
+| Pull-off force | 0.30 | **0.41** | 0.03 | 0.10 | 0.00 | 0.09 | 0.05 |
+| Root strain | **0.48** | 0.14 | 0.09 | 0.28 | 0.00 | 0.01 | 0.00 |
+
+- **Thickness and length set the forces; length and undercut set the strain.**
+  The angles and friction together account for 14% of the variance of each
+  force, and for almost none of the strain.
+- **The first-order and total indices are equal** to within 0.01, and the
+  first-order indices sum to 0.99: in logs the outputs are almost free of
+  interactions. They behave as products of powers of the variables, as beam
+  theory says ($P \propto E b h^3 Y / l^3$, $\varepsilon \propto hY/l^2$). That
+  is why a physics model in log form makes such a good base for the surrogate.
+
+### Feasible region
+
+Of 4,096 designs spread over the six-variable box:
+
+| Judged by | Meets all three requirements |
+|---|---|
+| Surrogate, 95% confidence | 9.0% |
+| Surrogate, mean | 10.9% |
+| Textbook design guide | 36.1% |
+
+**The textbook guide accepts designs that fail.** 82% of the designs it accepts
+fail by the surrogate's mean prediction, 98% of them on the pull-off force,
+which the guide over-predicts by 1.5 to 6 times (step 4.2). It also rejects
+some good ones: it over-predicts the root strain of tapered beams. Over the
+box, pull-off is the binding requirement for 74% of the designs, insertion for
+21% and strain for 5%.
+
+![Design charts](runs/design/design_charts.png)
+
+The design charts are slices through the robust design (below), two variables
+varied at a time, with the boundary of each requirement at 95% confidence
+(solid) and at the mean prediction (dotted). They show the trade-offs a
+designer moves along: a longer beam needs a thicker root to keep its pull-off
+force; a smaller undercut needs a steeper retention face; a thinner head
+(smaller $h_1/h_0$) allows a steeper lead angle before insertion exceeds 5 N.
+
+### Three picked designs, checked with new FE runs
+
+| Design | $L$ | $h_0$ | $h_1/h_0$ | $Y$ | $\alpha$ | $\alpha_r$ | How it was picked |
+|---|---|---|---|---|---|---|---|
+| compact | 10 | 1.4 | 0.55 | 1.1 | 22 | 46 | shortest beam meeting all three at 95% confidence |
+| robust | 15 | 2.0 | 0.50 | 0.95 | 21 | 60 | largest worst-case margin (+67 to +70% on every requirement) |
+| textbook | 17.5 | 2.0 | 0.85 | 0.5 | 29 | 60 | largest worst-case margin by the textbook guide alone (+152 to +160%) |
+
+Optimized by SLSQP from the best of the 4,096 designs, then rounded to
+manufacturable steps (0.5 mm in $L$, 0.05 in $h_0$, $h_1/h_0$ and $Y$, 1 deg).
+Each was then solved in CalculiX at both friction extremes: FE against
+surrogate (mean), 6 runs of 5 to 6 minutes.
+
+| Design | $\mu$ | Insertion force (N) | Pull-off force (N) | Root strain (%) |
+|---|---|---|---|---|
+| compact | 0.2 | 2.389 / 2.407 | 2.679 / 2.693 | 1.114 / 1.109 |
+| | 0.4 | 3.550 / 3.465 | 3.746 / 3.720 | 1.140 / 1.112 |
+| robust | 0.2 | 1.896 / 1.894 | 3.645 / 3.546 | 0.673 / 0.675 |
+| | 0.4 | 2.790 / 2.757 | 5.772 / 5.726 | 0.684 / 0.690 |
+| textbook | 0.2 | 1.107 / 1.097 | **1.072** / 1.134 | 0.392 / 0.393 |
+| | 0.4 | 1.649 / 1.679 | 1.517 / 1.924 | 0.395 / 0.397 |
+
+![FE confirmation of the picked designs](runs/design/confirmation.png)
+
+- **The surrogate's designs meet every requirement in the FE.** For compact
+  and robust, the surrogate is within 2.7% of the FE in all 12 values, inside
+  one calibrated standard deviation. The compact design is limited by its root
+  strain: 1.140% in the FE against 1.2%.
+- **The textbook design fails.** The guide gave it a 152% margin on the
+  pull-off force; the FE gives 1.07 N at $\mu = 0.2$, 46% below the required 2 N,
+  and the surrogate predicted that (1.13 N). Designing by the textbook
+  formulas alone would ship a latch that falls open.
+- **The one large difference is a resolution limit of the FE.** The textbook
+  pull-off force at $\mu = 0.4$ differs by 27%. Its retention face is short and
+  steep ($Y = 0.5$, $\alpha_r = 60$ deg), so the pin is loaded on it for only 6
+  increments, and the friction ratio there falls 25% short of the wedge
+  relation. With finer increments the friction converges and the peak rises:
+
+| Increments per step | Loaded increments on the face | FE / wedge relation, $\mu = 0.4$ | Pull-off force, $\mu = 0.2$ | Pull-off force, $\mu = 0.4$ |
+|---|---|---|---|---|
+| 200 (as the DOE) | 6 | 0.75 | 1.072 N | 1.517 N |
+| 400 | 12 | 0.83 | 1.141 N | 1.617 N |
+| 800 | 24 | 0.86 | 1.121 N | 1.700 N |
+| surrogate | | | 1.134 N | 1.924 N |
+
+  At $\mu = 0.2$ the force settles within 3% onto the surrogate's value. At
+  $\mu = 0.4$ it is still rising by 800 increments, and the surrogate remains
+  13% above it (3 standard deviations): the design sits at a corner of the box,
+  where the surrogate extrapolates. Across the DOE the same effect is small:
+  the friction ratio on the retention face is a median 2.5% low, 6.5% at the
+  10th percentile and 21% in the worst design. The textbook design, with 6
+  loaded increments, is beyond the DOE's range (8 to 74). The error makes the
+  pull-off force read low, which is on the safe side of a minimum-force
+  requirement.
+
+**Notes.**
+- The robust design sits on three bounds of the box ($h_0 = 2$,
+  $h_1/h_0 = 0.5$, $\alpha_r = 60$): its margin is limited by the box, and a
+  larger DOE could give a more robust latch.
+- The compact design is at $L = 10$, the shortest beam the DOE covers.
+- The guide's verdicts err both ways: it rejects the compact design on root
+  strain (it predicts 1.8% against the 1.2% limit; the FE gives 1.14%), and it
+  accepts the textbook design, which fails.
+
 ## Running it
 
 From `snapfit/` (needs CalculiX 2.23 as `ccx` on the path, and `uv`):
@@ -362,3 +499,4 @@ From `snapfit/` (needs CalculiX 2.23 as `ccx` on the path, and `uv`):
     uv run doe.py plot                       # runs/doe/sample.png, fe_vs_guide.png
     uv run doe.py repeat --k 2               # rerun 2 cases from scratch and compare
     uv run surrogate.py                      # step 4.3, about 2 minutes: runs/surrogate/
+    uv run design.py                         # step 4.4, about 25 minutes (FE runs cached): runs/design/

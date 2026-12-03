@@ -20,7 +20,7 @@ Three principles shape the work:
 | 1 | [Verification and convergence suite](verification/README.md) | Linear static, contact | ccx + Abaqus | **Done**: 5 benchmarks |
 | 2 | [User material (UMAT) for a device polymer](umat/README.md) | Finite-strain hyperelastic + viscoelastic | ccx (UMAT host) + Abaqus (built-in reference) | **Done**: UMATs verified, calibrated to Treloar's data, O-ring seal model matches Abaqus |
 | 3 | [Ball drop on cover glass](impact/README.md) | Impact, contact, explicit dynamics | Abaqus/Explicit + ccx | **Done**: Hertz impact verified; cover-glass drop, studies and Abaqus cross-checks; adhesive debonding with a cohesive UMAT |
-| 4 | [Snap-fit hook: automated DOE + machine-learning surrogate](snapfit/README.md) | Bending, frictional contact | ccx + Python | **In progress**: parametric model verified against beam theory and the design-guide formulas |
+| 4 | [Snap-fit hook: automated DOE + machine-learning surrogate](snapfit/README.md) | Bending, frictional contact | ccx + Python | Done: verified model, 125-design DOE, GP surrogate over a closed-form beam estimate (2 to 3% error), designs picked with it confirmed by FE; the textbook guide accepts designs that fail |
 | 5 | Board warpage under thermal load (optional) | Thermo-mechanical, thermal-expansion mismatch | ccx | Planned |
 
 ## Project 1: verification and convergence suite
@@ -178,7 +178,7 @@ geometry and a machine-learning surrogate trained on it.
 | 4.1 | Parametric model, verified against beam theory and the design-guide formulas | Done: bending within 2.2%, root strain within 2% of the guide, insertion force within 10%; the textbook pull-off formula over-predicts by 55 to 75% |
 | 4.2 | Automated DOE: space-filling sample, parallel runner, result cache | Done: 125 designs (100 training, 25 test), all solved on the first attempt in 2 hours on 6 parallel jobs; the textbook guide misses the pull-off force by 1.5 to 6 times and the tapered-beam strain by up to 1.7 times |
 | 4.3 | Surrogates: Gaussian process, response surface, physics-informed residual | Done: a GP over a closed-form beam estimate predicts the 25 test designs to 2.6% (insertion), 2.4% (pull-off) and 1.6% (root strain) RMS; with 15 FE runs it predicts the insertion force to 3.2%, which a plain GP does not reach with all 100 |
-| 4.4 | Feasible region, sensitivities, FE confirmation of surrogate-picked designs | Next |
+| 4.4 | Feasible region, sensitivities, FE confirmation of surrogate-picked designs | Done: designs picked by the surrogate meet the requirements in the FE (surrogate within 2.7%); the design picked by the textbook guide fails its pull-off requirement by 46%. The guide accepts 36% of the design space, of which 82% fails |
 
 - **Solver pitfall:** CalculiX's surface-to-surface contact fixes each slave
   point's projection for an increment, so on a curved master (the pin) the
@@ -239,6 +239,7 @@ snapfit/                         Project 4
   verify.py                      step 4.1, verification against beam theory and the design guide
   doe.py                         step 4.2, design of experiments: sample, parallel runner, cache
   surrogate.py                   step 4.3, surrogates: GP, response surface, physics-informed residuals
+  design.py                      step 4.4, feasible region, Sobol sensitivities, picked designs checked by FE
   sketch_snapfit.py              model figure
   figures/                       illustrations
   runs/                          decks, results and plots
