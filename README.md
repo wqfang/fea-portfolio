@@ -37,7 +37,7 @@ conditions, or the limits of the reference itself.
 |---|---|---|
 | 0. Single-element tension | Closed form | Exact in both solvers |
 | 1. End-loaded cantilever | Timoshenko beam theory | Converged 3D tip deflection 1.5976 mm, 0.34% below beam theory, entirely from the clamped root |
-| 2. Plate with a hole | Kirsch (exact); Peterson's handbook fit | Kirsch peak stress to 0.013%; converged Kt_net = 2.522, 0.55% above Peterson's fit |
+| 2. Plate with a hole | Kirsch (exact); Peterson's handbook fit | Kirsch peak stress to 0.013%; converged $K_{t,\mathrm{net}} = 2.522$, 0.55% above Peterson's fit |
 | 3. Hertz sphere-on-flat contact | Hertz theory | Contact radius within 0.14%; peak pressure +0.7%, from Hertz's small-contact assumption |
 | 4. NAFEMS LE1 elliptic membrane | NAFEMS target 92.7 MPa | Converged 92.658 MPa, the target rounded to three figures |
 
@@ -63,7 +63,7 @@ Full models, results tables and derivations:
   deflection by exactly 10. Enhanced hourglass control brings it within 0.03%.
 - **Reference values carry their own error.** Peterson's curve fit is 0.55%
   from a mesh that reproduces the exact Kirsch solution to 0.013%; Hertz theory
-  is 0.7% high on peak pressure at a/R = 0.05, an error that scales with a/R;
+  is 0.7% high on peak pressure at $a/R = 0.05$, an error that scales with $a/R$;
   the NAFEMS LE1 target is a rounding of 92.658 MPa.
 - **CalculiX solves 2D elements in 3D, and it shows.** At the specified 100 mm
   section, CalculiX's LE1 answer is 0.38% high; Abaqus, solving true plane
@@ -176,17 +176,21 @@ geometry and a machine-learning surrogate trained on it.
 | Step | Content | Status |
 |---|---|---|
 | 4.1 | Parametric model, verified against beam theory and the design-guide formulas | Done: bending within 2.2%, root strain within 2% of the guide, insertion force within 10%; the textbook pull-off formula over-predicts by 55 to 75% |
-| 4.2 | Automated DOE: space-filling sample, parallel runner, result cache | Next |
-| 4.3 | Surrogates: Gaussian process, response surface, physics-informed residual | Planned |
+| 4.2 | Automated DOE: space-filling sample, parallel runner, result cache | Done: 125 designs (100 training, 25 test), all solved on the first attempt in 2 hours on 6 parallel jobs; the textbook guide misses the pull-off force by 1.5 to 6 times and the tapered-beam strain by up to 1.7 times |
+| 4.3 | Surrogates: Gaussian process, response surface, physics-informed residual | Next |
 | 4.4 | Feasible region, sensitivities, FE confirmation of surrogate-picked designs | Planned |
 
 - **Solver pitfall:** CalculiX's surface-to-surface contact fixes each slave
   point's projection for an increment, so on a curved master (the pin) the
   contact force tilts: a spurious friction of about 0.07 with none defined.
   The pin is made the slave, with the hook's flat faces as master.
+- **Post-processing pitfall:** the raw maximum of the force history can be a
+  single-increment contact spike (up to 80% high, more than 10% in 9 of the 125
+  DOE designs). Peaks are taken from a 3-point running median, and the pull-off
+  peak only before release.
 - **Measurement pitfall:** next to a fully clamped root the axial strain reads
   23% low (the clamp stops the Poisson contraction); the model reports axial
-  stress / E, which matches beam theory exactly.
+  stress $\sigma_{xx}/E$, which matches beam theory exactly.
 
 ![Snap-fit model](snapfit/figures/model.png)
 
@@ -233,6 +237,7 @@ snapfit/                         Project 4
   README.md                      plan and write-up
   snapfit.py                     parametric hook model: mesh, deck, run, results
   verify.py                      step 4.1, verification against beam theory and the design guide
+  doe.py                         step 4.2, design of experiments: sample, parallel runner, cache
   sketch_snapfit.py              model figure
   figures/                       illustrations
   runs/                          decks, results and plots

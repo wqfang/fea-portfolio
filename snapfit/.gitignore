@@ -12,3 +12,5 @@ runs/**/spooles.out
 runs/**/*.out
 runs/var/
 runs/**/*.npy
+runs/doe/cases/
+runs/doe/repeat/

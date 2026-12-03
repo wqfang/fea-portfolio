@@ -175,21 +175,13 @@ def peaks(d: sf.Design, res: dict) -> dict:
     h, m = res["history"], res["mesh"]
     (xl, _), (xr, _) = (m["xyz"][n][:2] for n in m["crest"])
     a, ar = math.radians(d.alpha), math.radians(d.alpha_r)
-    EI = d.E * d.b * d.h0**3 / 12
-    # textbook: corners without fillets, the full undercut, the nominal angles
-    l_ins = d.L + d.c - d.Y / math.tan(a)
-    l_ret = d.L + d.Y / math.tan(ar)
-    l_mid = d.L + d.Y / math.tan(ar) + 0.5 * d.f
-    P_ins, P_ret = 3 * EI * d.Y / l_ins**3, 3 * EI * d.Y / l_ret**3
-    guide = {"F_insert": P_ins * wedge(a, d.mu), "F_retain": P_ret * wedge(ar, d.mu),
-             "eps_root": 1.5 * d.h0 * d.Y / l_mid**2, "P_insert": P_ins, "P_retain": P_ret}
+    guide = sf.guide(d)
     # FE peaks
-    ins, ret = h["step"] == 1, h["step"] == 2
-    k_ins = np.flatnonzero(ins)[np.argmin(h["Fx"][ins])]
-    k_ret = np.flatnonzero(ret)[np.argmax(h["Fx"][ret])]
+    pk = sf.peaks(h)                                  # robust to one-increment contact spikes
+    k_ins, k_ret = pk["k_insert"], pk["k_retain"]
     e = np.maximum(h["e_max"], -h["e_min"])
     k_eps = int(np.argmax(e))
-    fe = {"F_insert": -h["Fx"][k_ins], "F_retain": h["Fx"][k_ret], "eps_root": e[k_eps],
+    fe = {"F_insert": pk["F_insert"], "F_retain": pk["F_retain"], "eps_root": e[k_eps],
           "P_insert": -h["Fy"][k_ins], "P_retain": -h["Fy"][k_ret]}
 
     # with the FE kinematics: the deflection of the corner at the peak, the beam of part A with

@@ -397,12 +397,48 @@ def _close(out, cur):
         out[k].append(cur.get(k, np.nan))
 
 
+def _median3(x: np.ndarray) -> np.ndarray:
+    """3-point running median (ends kept): removes single-increment contact spikes."""
+    y = x.copy()
+    if len(x) > 2:
+        y[1:-1] = np.median(np.stack([x[:-2], x[1:-1], x[2:]]), axis=0)
+    return y
+
+
+def peaks(h: dict) -> dict:
+    """Peak forces robust to the contact noise (pitfalls 4 and 5 in the README).
+
+    Insertion: the largest 3-point median of the force; a convex corner can give one-increment
+    spikes of up to 80% at the ramp-to-crest transition.
+    Pull-off: the largest 3-point median *before release*, the first increment where the force
+    falls below half its running maximum for 3 increments in a row. After release the pin goes
+    back over the crest and down the ramp, where the force is small but clustered spikes of up
+    to twice the true pull-off force occur.
+    Returns the values and their indices in the history, and the raw maxima for reference."""
+    out = {}
+    ins, ret = np.flatnonzero(h["step"] == 1), np.flatnonzero(h["step"] == 2)
+    if len(ins):
+        f = _median3(np.nan_to_num(-h["Fx"][ins]))
+        k = int(np.argmax(f))
+        out.update(F_insert=float(f[k]), k_insert=int(ins[k]), F_insert_raw=float(np.nanmax(-h["Fx"][ins])))
+    if len(ret):
+        g = _median3(np.nan_to_num(h["Fx"][ret]))
+        run = np.maximum.accumulate(g)
+        low = (g < 0.5 * run) & (run > 0.1 * g.max())
+        persist = low & np.r_[low[1:], False] & np.r_[low[2:], False, False]
+        end = int(np.argmax(persist)) if persist.any() else len(g)
+        k = int(np.argmax(g[:end]))
+        out.update(F_retain=float(g[k]), k_retain=int(ret[k]), F_retain_raw=float(np.nanmax(h["Fx"][ret])),
+                   release=int(ret[end]) if end < len(g) else -1)
+    return out
+
+
 def summary(d: Design, h: dict, m: dict) -> dict:
-    """Peak insertion force, peak retention (pull-off) force, largest root strain."""
-    ins, ret = h["step"] == 1, h["step"] == 2
-    return {"F_insert": float(-h["Fx"][ins].min()) if ins.any() else np.nan,
-            "F_retain": float(h["Fx"][ret].max()) if ret.any() else np.nan,
+    """Peak insertion force, peak retention (pull-off) force (see peaks), largest root strain."""
+    p = peaks(h)
+    return {"F_insert": p.get("F_insert", np.nan), "F_retain": p.get("F_retain", np.nan),
             "eps_root": float(max(h["e_max"].max(), -h["e_min"].min())),
+            "F_insert_raw": p.get("F_insert_raw", np.nan), "F_retain_raw": p.get("F_retain_raw", np.nan),
             "travel": float(m["xp0"] - m["x_end"])}
 
 
@@ -416,6 +452,23 @@ def solve(d: Design, ms: Mesh = Mesh(), name: str | None = None, folder: Path = 
         run_ccx(job, vtu=False)
     h = history(job, d.h0, ms.ny, [(n, *m["xyz"][n][:2]) for n in m["crest"]], d.E)
     return {"design": asdict(d), "history": h, "summary": summary(d, h, m), "mesh": m}
+
+
+def guide(d: Design) -> dict:
+    """Textbook design-guide estimates (Bayer; the suppliers' snap-fit guides): a straight
+    cantilever of the root section, the full undercut, sharp corners, the nominal angles.
+        P = 3 E I Y / l^3,  eps = 1.5 h0 Y / l^2,  W = P (mu + tan a) / (1 - mu tan a)
+    l: to the corner the pin passes (ramp corner for insertion, retention corner for pull-off,
+    mid-crest for the strain)."""
+    a, ar = math.radians(d.alpha), math.radians(d.alpha_r)
+    EI = d.E * d.b * d.h0**3 / 12
+    l_ins = d.L + d.c - d.Y / math.tan(a)
+    l_ret = d.L + d.Y / math.tan(ar)
+    l_mid = l_ret + 0.5 * d.f
+    P_ins, P_ret = 3 * EI * d.Y / l_ins**3, 3 * EI * d.Y / l_ret**3
+    w = lambda ang: (d.mu + math.tan(ang)) / (1 - d.mu * math.tan(ang))
+    return {"F_insert": P_ins * w(a), "F_retain": P_ret * w(ar), "eps_root": 1.5 * d.h0 * d.Y / l_mid**2,
+            "P_insert": P_ins, "P_retain": P_ret}
 
 
 # ----------------------------------------------------------------------------- driver
